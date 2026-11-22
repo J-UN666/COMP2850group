@@ -1,0 +1,40 @@
+{% extends "base.peb" %}
+{% block title %}{{ event.title }} | Campus Clubs{% endblock %}
+{% block content %}
+<p><a href="/organizer">Manage activities</a></p>
+<h1>{{ event.title }}</h1>
+<p><strong>Status</strong> {{ event.status.label }}</p>
+{% if event.reviewReason is not null %}<p><strong>Review feedback</strong> {{ event.reviewReason }}</p>{% endif %}
+{% include "event-facts.peb" %}
+{% if not cancelled %}
+<div class="actions">
+    <a class="button" href="/organizer/events/{{ event.id }}/edit">{% if rejected %}Edit and resubmit{% else %}Edit activity{% endif %}</a>
+    {% if published %}<a href="/events/{{ event.id }}">View student page</a>{% endif %}
+</div>
+<details class="cancel">
+    <summary>Cancel this activity</summary>
+    <form method="post" action="/organizer/events/{{ event.id }}/cancel">
+        <p>Students who are registered will see a cancellation message.</p>
+        <button type="submit" class="danger">Confirm cancellation</button>
+    </form>
+</details>
+{% endif %}
+<h2>Participants</h2>
+<p>{{ event.registered }} / {{ event.details.capacity }} registered{% if not cancelled %} · {{ event.placesLeft }} places left{% endif %}</p>
+{% if participants is empty %}<p>There are no active registrations.</p>{% else %}
+<table>
+    <thead><tr><th scope="col">Name</th><th scope="col">Student number</th></tr></thead>
+    <tbody>
+    {% for participant in participants %}
+        <tr><td>{{ participant.name }}</td><td>{{ participant.id }}</td></tr>
+    {% endfor %}
+    </tbody>
+</table>
+{% endif %}
+{% if published %}
+<details class="qr" open>
+    <summary>Registration QR code</summary>
+    {% include "qr.peb" %}
+</details>
+{% endif %}
+{% endblock %}

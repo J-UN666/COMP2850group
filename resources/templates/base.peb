@@ -1,0 +1,35 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>{% block title %}Campus Clubs{% endblock %}</title>
+    <link rel="stylesheet" href="/static/site.css">
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+<header class="site-header">
+    <nav class="container navigation" aria-label="Main navigation">
+        <a class="site-name" href="/">Campus Clubs</a>
+        {% if user is not null %}
+        <div class="nav-links">
+            <a href="/events">Activities</a>
+            <a href="/announcements">Announcements</a>
+            {% if isStudent %}<a href="/registrations">My registrations</a>{% endif %}
+            {% if isOrganizer %}<a href="/organizer">Manage activities</a>{% endif %}
+            {% if isTeacher %}<a href="/review">Review activities</a>{% endif %}
+        </div>
+        <form action="/logout" method="post" class="account">
+            <span>{{ user.name }}</span>
+            <button class="secondary" type="submit">Sign out</button>
+        </form>
+        {% endif %}
+    </nav>
+</header>
+<main id="main" class="container">
+    {% if notice is not null %}<p class="notice" role="status">{{ notice }}</p>{% endif %}
+    {% if error is not null %}<p id="form-error" class="error" role="alert">{{ error }}</p>{% endif %}
+    {% block content %}{% endblock %}
+</main>
+</body>
+</html>

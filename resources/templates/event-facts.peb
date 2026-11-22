@@ -1,0 +1,9 @@
+<p class="muted">{{ event.clubName }} · {{ event.details.category }}</p>
+<p class="preserve-lines">{{ event.details.description }}</p>
+<dl class="facts">
+    <dt>Starts</dt><dd>{{ event.startLabel }} (China time)</dd>
+    <dt>Venue</dt><dd>{{ event.details.venue }}</dd>
+    <dt>Who can attend</dt><dd>{{ event.details.requirements }}</dd>
+    <dt>Capacity</dt><dd>{{ event.details.capacity }}</dd>
+    <dt>Registration closes</dt><dd>{{ event.deadlineLabel }}</dd>
+</dl>

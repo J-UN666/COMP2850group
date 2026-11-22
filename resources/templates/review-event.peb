@@ -1,0 +1,17 @@
+{% extends "base.peb" %}
+{% block title %}Review {{ event.title }} | Campus Clubs{% endblock %}
+{% block content %}
+<p><a href="/review">Pending activities</a></p>
+<h1>{{ event.title }}</h1>
+{% include "event-facts.peb" %}
+<h2>Review decision</h2>
+<form class="stack narrow" action="/review/{{ event.id }}" method="post">
+    <label for="reason">Reason for rejection</label>
+    <textarea id="reason" name="reason" maxlength="500" rows="3" aria-describedby="reason-hint">{{ reason }}</textarea>
+    <p id="reason-hint" class="hint">Enter a reason if you are returning the activity to the organizer.</p>
+    <div class="actions">
+        <button type="submit" name="decision" value="approve">Approve and publish</button>
+        <button type="submit" name="decision" value="reject" class="secondary">Reject</button>
+    </div>
+</form>
+{% endblock %}

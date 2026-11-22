@@ -1,0 +1,47 @@
+{% extends "base.peb" %}
+{% block title %}My registrations | Campus Clubs{% endblock %}
+{% block content %}
+<h1>My registrations</h1>
+{% include "reminders.peb" %}
+{% if messages is not empty %}
+<section aria-labelledby="updates-heading">
+    <h2 id="updates-heading">Activity updates</h2>
+    <ul class="updates">
+        {% for item in messages %}
+        <li><strong>{{ item.eventTitle }}</strong> <span class="muted">{{ item.dateLabel }}</span><br>{{ item.message }}</li>
+        {% endfor %}
+    </ul>
+</section>
+{% endif %}
+{% if registrations is empty %}<p>You haven't registered for any activities. <a href="/events">Find an activity</a>.</p>{% endif %}
+<ul class="cards">
+    {% for record in registrations %}
+    <li class="card">
+        <h2>
+            {% if record.event.status.label == "Published" %}
+            <a href="/events/{{ record.event.id }}">{{ record.event.title }}</a>
+            {% else %}{{ record.event.title }}{% endif %}
+        </h2>
+        <p>{{ record.statusLabel }} · {{ record.event.startLabel }} · {{ record.event.details.venue }}</p>
+        {% if canRemind contains record.event.id %}
+        <form class="actions" method="post" action="/registrations/{{ record.event.id }}/reminder">
+            <label for="reminder-{{ record.event.id }}">Remind me</label>
+            <select id="reminder-{{ record.event.id }}" name="minutes">
+                <option value="off">Off</option>
+                {% for option in reminderOptions %}
+                <option value="{{ option.minutes }}"{% if option.minutes == record.reminderMinutes %} selected{% endif %}>{{ option.label }} before</option>
+                {% endfor %}
+            </select>
+            <button type="submit" class="secondary">Save reminder</button>
+        </form>
+        {% if record.reminderTimeLabel is not null %}<p class="muted">In-app reminder from {{ record.reminderTimeLabel }}.</p>{% endif %}
+        {% endif %}
+        {% if canWithdraw contains record.event.id %}
+        <form class="withdraw" method="post" action="/registrations/{{ record.event.id }}/withdraw">
+            <button type="submit" class="secondary">Withdraw registration</button>
+        </form>
+        {% endif %}
+    </li>
+    {% endfor %}
+</ul>
+{% endblock %}

@@ -1,0 +1,31 @@
+{% extends "base.peb" %}
+{% block title %}{% if event is not null %}Edit activity{% else %}New activity{% endif %} | Campus Clubs{% endblock %}
+{% block content %}
+<p><a href="/organizer{% if event is not null %}/events/{{ event.id }}{% endif %}">Back to activity management</a></p>
+<h1>{% if event is not null %}Edit activity{% else %}New activity{% endif %}</h1>
+{% if event.reviewReason is not null %}<p><strong>Review feedback</strong> {{ event.reviewReason }}</p>{% endif %}
+<form class="stack narrow" method="post" action="/organizer/events/{% if event is not null %}{{ event.id }}/edit{% else %}new{% endif %}">
+    <label for="title">Activity title</label>
+    <input id="title" name="title"{% if invalidField == "title" %} aria-invalid="true" aria-describedby="form-error"{% endif %} value="{{ fields.title }}" maxlength="120" required>
+    <label for="description">Description</label>
+    <textarea id="description" name="description"{% if invalidField == "description" %} aria-invalid="true" aria-describedby="form-error"{% endif %} maxlength="3000" rows="4" required>{{ fields.description }}</textarea>
+    <label for="category">Type</label>
+    <select id="category" name="category"{% if invalidField == "category" %} aria-invalid="true" aria-describedby="form-error"{% endif %} required>
+        <option value="">Select a type</option>
+        {% for category in categories %}
+        <option value="{{ category }}"{% if fields.category == category %} selected{% endif %}>{{ category }}</option>
+        {% endfor %}
+    </select>
+    <label for="venue">Venue</label>
+    <input id="venue" name="venue"{% if invalidField == "venue" %} aria-invalid="true" aria-describedby="form-error"{% endif %} value="{{ fields.venue }}" maxlength="150" required>
+    <label for="requirements">Participant requirements</label>
+    <textarea id="requirements" name="requirements"{% if invalidField == "requirements" %} aria-invalid="true" aria-describedby="form-error"{% endif %} maxlength="500" rows="2" required>{{ fields.requirements }}</textarea>
+    <label for="capacity">Maximum participants</label>
+    <input id="capacity" name="capacity"{% if invalidField == "capacity" %} aria-invalid="true" aria-describedby="form-error"{% endif %} type="number" min="1" step="1" value="{{ fields.capacity }}" required>
+    <label for="start">Start time (China time)</label>
+    <input id="start" name="start"{% if invalidField == "start" %} aria-invalid="true" aria-describedby="form-error"{% endif %} type="datetime-local" value="{{ fields.start }}" required>
+    <label for="deadline">Registration deadline (China time)</label>
+    <input id="deadline" name="deadline"{% if invalidField == "deadline" %} aria-invalid="true" aria-describedby="form-error"{% endif %} type="datetime-local" value="{{ fields.deadline }}" required>
+    <button type="submit">{% if (event is null) or resubmitting %}Submit for review{% else %}Save changes{% endif %}</button>
+</form>
+{% endblock %}

@@ -1,0 +1,15 @@
+{% extends "base.peb" %}
+{% block title %}Sign in | Campus Clubs{% endblock %}
+{% block content %}
+<div class="narrow">
+    <h1>Sign in</h1>
+    <p>Use your student number or staff account ID.</p>
+    <form class="stack" action="/login{% if next is not null %}?next={{ next }}{% endif %}" method="post">
+        <label for="account">Account ID</label>
+        <input id="account" name="account" autocomplete="username" maxlength="32" required>
+        <label for="password">Password</label>
+        <input id="password" name="password" type="password" autocomplete="current-password" required>
+        <button type="submit">Sign in</button>
+    </form>
+</div>
+{% endblock %}

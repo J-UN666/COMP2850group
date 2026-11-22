@@ -1,0 +1,10 @@
+{% if reminders is not empty %}
+<section class="notice" aria-labelledby="reminders-heading">
+    <h2 id="reminders-heading">Upcoming reminders</h2>
+    <ul>
+        {% for registration in reminders %}
+        <li><a href="/events/{{ registration.event.id }}">{{ registration.event.title }}</a> starts at {{ registration.event.startLabel }}.</li>
+        {% endfor %}
+    </ul>
+</section>
+{% endif %}

@@ -1,0 +1,18 @@
+{% extends "base.peb" %}
+{% block title %}Manage activities | Campus Clubs{% endblock %}
+{% block content %}
+<h1>Manage activities</h1>
+<p class="actions">
+    <a class="button" href="/organizer/events/new">New activity</a>
+    <a href="/organizer/announcements/new">Post an announcement</a>
+</p>
+{% if events is empty %}<p>You haven't submitted any activities yet.</p>{% endif %}
+<ul class="cards">
+    {% for event in events %}
+    <li class="card">
+        <h2><a href="/organizer/events/{{ event.id }}">{{ event.title }}</a></h2>
+        <p>{{ event.status.label }} · {{ event.startLabel }} · {{ event.registered }} registered</p>
+    </li>
+    {% endfor %}
+</ul>
+{% endblock %}

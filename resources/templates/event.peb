@@ -1,0 +1,25 @@
+{% extends "base.peb" %}
+{% block title %}{{ event.title }} | Campus Clubs{% endblock %}
+{% block content %}
+<p><a href="/events">All activities</a></p>
+<h1>{{ event.title }}</h1>
+{% include "event-facts.peb" %}
+<h2>Registration</h2>
+{% if isStudent %}
+    {% if unavailable is not null %}
+        {% if error != unavailable %}<p>{{ unavailable }}</p>{% endif %}
+        {% if registered %}<p><a href="/registrations">View my registrations</a></p>{% endif %}
+    {% else %}
+        <p>{{ event.placesLeft }} places left</p>
+        <form class="stack" action="/events/{{ event.id }}/register" method="post">
+            <label class="checkbox"><input type="checkbox" name="eligible" value="yes" required>
+                I meet the participant requirements.</label>
+            <button type="submit">Confirm registration</button>
+        </form>
+    {% endif %}
+{% endif %}
+<details class="qr">
+    <summary>Registration QR code</summary>
+    {% include "qr.peb" %}
+</details>
+{% endblock %}

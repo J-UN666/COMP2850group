@@ -1,0 +1,2 @@
+<img class="qr-image" src="/events/{{ event.id }}/qr" width="256" height="256" alt="Scan to open registration for {{ event.title }}">
+<p><a href="/events/{{ event.id }}/qr" download="activity-{{ event.id }}.png">Download QR code (PNG)</a></p>

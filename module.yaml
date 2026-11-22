@@ -1,0 +1,30 @@
+product: jvm/app
+
+settings:
+  ktor: enabled
+  kotlin:
+    serialization: json
+  jvm:
+    mainClass: ApplicationKt
+
+dependencies:
+  - $ktor.server.config.yaml
+  - $ktor.server.core
+  - $ktor.server.netty
+  - $ktor.server.pebble
+  - $ktor.server.auth
+  - $ktor.server.sessions
+  - $ktor.serialization.kotlinx.json
+  - $libs.exposed.core
+  - $libs.exposed.jdbc
+  - $libs.exposed.java.time
+  - $libs.h2: runtime-only
+  - $libs.password4j
+  - $libs.zxing
+  - $libs.logback.classic: runtime-only
+
+test-dependencies:
+  - $ktor.server.testHost
+  - $libs.kotest.assertions.core
+  - $libs.kotest.framework
+  - $libs.kotest.runner: runtime-only

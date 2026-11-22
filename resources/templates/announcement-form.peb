@@ -1,0 +1,13 @@
+{% extends "base.peb" %}
+{% block title %}Post an announcement | Campus Clubs{% endblock %}
+{% block content %}
+<p><a href="/announcements">Club announcements</a></p>
+<h1>Post an announcement</h1>
+<form class="stack narrow" method="post" action="/organizer/announcements/new">
+    <label for="title">Title</label>
+    <input id="title" name="title" value="{{ heading }}" maxlength="120" required>
+    <label for="body">Announcement</label>
+    <textarea id="body" name="body" rows="6" maxlength="3000" required>{{ body }}</textarea>
+    <button type="submit">Publish announcement</button>
+</form>
+{% endblock %}

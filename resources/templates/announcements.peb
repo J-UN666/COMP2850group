@@ -1,0 +1,17 @@
+{% extends "base.peb" %}
+{% block title %}Announcements | Campus Clubs{% endblock %}
+{% block content %}
+<h1>Club announcements</h1>
+{% if saved %}<p role="status" class="notice">Announcement published.</p>{% endif %}
+{% if isOrganizer %}<p><a class="button" href="/organizer/announcements/new">Post an announcement</a></p>{% endif %}
+{% if announcements is empty %}<p>No announcements yet.</p>{% endif %}
+<ul class="cards">
+    {% for post in announcements %}
+    <li class="card">
+        <h2>{{ post.title }}</h2>
+        <p class="muted">{{ post.clubName }} · {{ post.dateLabel }}</p>
+        <p class="preserve-lines">{{ post.body }}</p>
+    </li>
+    {% endfor %}
+</ul>
+{% endblock %}

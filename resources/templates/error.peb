@@ -1,0 +1,6 @@
+{% extends "base.peb" %}
+{% block title %}{{ title }} | Campus Clubs{% endblock %}
+{% block content %}
+<h1>{{ title }}</h1>
+<p><a href="/events">Browse activities</a></p>
+{% endblock %}

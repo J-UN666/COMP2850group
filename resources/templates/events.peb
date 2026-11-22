@@ -1,0 +1,56 @@
+{% extends "base.peb" %}
+{% block title %}Activities | Campus Clubs{% endblock %}
+{% block content %}
+<h1>Campus activities</h1>
+{% include "reminders.peb" %}
+<form class="filter" method="get" action="/events" aria-label="Find activities">
+    <div>
+        <label for="q">Keyword</label>
+        <input id="q" name="q" value="{{ search.keyword }}" type="search" placeholder="e.g. guitar">
+    </div>
+    <div>
+        <label for="club">Club</label>
+        <select id="club" name="club">
+            <option value="">All clubs</option>
+            {% for club in clubs %}
+            <option value="{{ club.id }}"{% if search.clubId == club.id %} selected{% endif %}>{{ club.name }}</option>
+            {% endfor %}
+        </select>
+    </div>
+    <div>
+        <label for="category">Type</label>
+        <select id="category" name="category">
+            <option value="">All types</option>
+            {% for category in categories %}
+            <option value="{{ category }}"{% if search.category == category %} selected{% endif %}>{{ category }}</option>
+            {% endfor %}
+        </select>
+    </div>
+    <div>
+        <label for="date">Activity date</label>
+        <input id="date" name="date" type="date" value="{{ date }}">
+    </div>
+    <div class="actions filter-actions">
+        <button type="submit">Search</button>
+        {% if search.keyword is not empty %}<button class="secondary" name="remove" value="q">Clear keyword</button>{% endif %}
+        {% if search.clubId is not null %}<button class="secondary" name="remove" value="club">Clear club</button>{% endif %}
+        {% if search.category is not empty %}<button class="secondary" name="remove" value="category">Clear type</button>{% endif %}
+        {% if date is not empty %}<button class="secondary" name="remove" value="date">Clear date</button>{% endif %}
+        <a href="/events">Clear all</a>
+    </div>
+</form>
+{% if events is empty %}
+<p>No published activities match these filters.</p>
+{% else %}
+<ul class="cards">
+    {% for event in events %}
+    <li class="card">
+        <h2><a href="/events/{{ event.id }}">{{ event.title }}</a></h2>
+        <p class="muted">{{ event.clubName }} · {{ event.details.category }}</p>
+        <p>{{ event.startLabel }} · {{ event.details.venue }}</p>
+        <p>{{ event.placesLeft }} places left · Register by {{ event.deadlineLabel }}</p>
+    </li>
+    {% endfor %}
+</ul>
+{% endif %}
+{% endblock %}

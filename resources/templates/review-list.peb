@@ -1,0 +1,14 @@
+{% extends "base.peb" %}
+{% block title %}Review activities | Campus Clubs{% endblock %}
+{% block content %}
+<h1>Activities awaiting review</h1>
+{% if events is empty %}<p>No activities awaiting review.</p>{% endif %}
+<ul class="cards">
+    {% for event in events %}
+    <li class="card">
+        <h2><a href="/review/{{ event.id }}">{{ event.title }}</a></h2>
+        <p>{{ event.clubName }} · Submitted {{ event.submittedLabel }}</p>
+    </li>
+    {% endfor %}
+</ul>
+{% endblock %}

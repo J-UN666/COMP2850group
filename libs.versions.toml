@@ -1,0 +1,19 @@
+[versions]
+exposed = "1.5.1"
+h2 = "2.5.252"
+password4j = "1.8.4"
+zxing = "3.5.3"
+logging = "1.5.38"
+kotest = "6.2.2"
+
+[libraries]
+exposed-core = { module = "org.jetbrains.exposed:exposed-core", version.ref = "exposed" }
+exposed-jdbc = { module = "org.jetbrains.exposed:exposed-jdbc", version.ref = "exposed" }
+exposed-java-time = { module = "org.jetbrains.exposed:exposed-java-time", version.ref = "exposed" }
+h2 = { module = "com.h2database:h2", version.ref = "h2" }
+password4j = { module = "com.password4j:password4j", version.ref = "password4j" }
+zxing = { module = "com.google.zxing:javase", version.ref = "zxing" }
+logback-classic = { module = "ch.qos.logback:logback-classic", version.ref = "logging" }
+kotest-assertions-core = { module = "io.kotest:kotest-assertions-core", version.ref = "kotest" }
+kotest-framework = { module = "io.kotest:kotest-framework-engine", version.ref = "kotest" }
+kotest-runner = { module = "io.kotest:kotest-runner-junit5", version.ref = "kotest" }
