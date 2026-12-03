@@ -33,7 +33,16 @@ class ClubSiteTest : FreeSpec({
             val student = browser()
             val organizer = browser()
             val teacher = browser()
-            student.get("/events/1").location shouldBe "/login?next=/events/1"
+            val guest = browser()
+            guest.get("/events/1").apply {
+                status shouldBe HttpStatusCode.OK
+                bodyAsText().let {
+                    it shouldContain "Guitar practice for beginners"
+                    it shouldContain "href=\"/login?next=/events/1\""
+                    it shouldNotContain "Confirm registration"
+                }
+            }
+            guest.form("/events/1/register", "eligible" to "yes").location shouldBe "/login"
             student.form("/login?next=/events/1", "account" to "20260001", "password" to "wrong").apply {
                 status shouldBe HttpStatusCode.Unauthorized
                 bodyAsText() shouldContain "Account ID or password is incorrect."
@@ -60,6 +69,7 @@ class ClubSiteTest : FreeSpec({
             organizer.get("/organizer/events/$id").bodyAsText() shouldContain "Pending review"
             student.get("/events?q=Workshop").bodyAsText() shouldContain "No published activities match"
             student.get("/events/$id").status shouldBe HttpStatusCode.NotFound
+            guest.get("/events/$id").status shouldBe HttpStatusCode.NotFound
             student.get("/events/$id/qr").status shouldBe HttpStatusCode.NotFound
             student.form("/review/$id", "decision" to "approve").status shouldBe HttpStatusCode.Forbidden
             teacher.get("/review").bodyAsText() shouldContain "Workshop for new players"
@@ -72,6 +82,7 @@ class ClubSiteTest : FreeSpec({
             teacher.form("/review/$id", "decision" to "reject", "reason" to "Confirm the room number.").location shouldBe
                 "/review?notice=rejected"
             organizer.get("/organizer/events/$id").bodyAsText() shouldContain "Confirm the room number."
+            guest.get("/events/$id").status shouldBe HttpStatusCode.NotFound
             organizer.get("/organizer/events/$id/edit").bodyAsText() shouldContain "Workshop for new players"
             organizer.form("/organizer/events/$id/edit", *activity(venue = "Room 206")).location shouldBe
                 "/organizer/events/$id?notice=submitted"
@@ -88,7 +99,12 @@ class ClubSiteTest : FreeSpec({
             qr.headers[HttpHeaders.ContentType] shouldBe "image/png"
             val image = ImageIO.read(ByteArrayInputStream(qr.bodyAsBytes()))
             val symbol = BinaryBitmap(HybridBinarizer(BufferedImageLuminanceSource(image)))
-            MultiFormatReader().decode(symbol).text shouldBe "http://localhost:8080/events/$id"
+            val link = MultiFormatReader().decode(symbol).text
+            link shouldBe "http://localhost:8080/events/$id"
+            guest.get(java.net.URI(link).path).apply {
+                status shouldBe HttpStatusCode.OK
+                bodyAsText() shouldContain "Room 206"
+            }
 
             student.form("/logout").location shouldBe "/login"
             student.get("/registrations").location shouldBe "/login"
@@ -158,6 +174,7 @@ class ClubSiteTest : FreeSpec({
             student.get("/registrations").bodyAsText() shouldNotContain "Withdraw registration"
             student.form("/registrations/$id/withdraw").bodyAsText() shouldContain "This registration can no longer be withdrawn."
             organizer.form("/organizer/events/$id/cancel").location shouldBe "/organizer/events/$id?notice=cancelled"
+            browser().get("/events/$id").status shouldBe HttpStatusCode.NotFound
             secondStudent.get("/registrations").bodyAsText().let {
                 it shouldContain "The organizer cancelled this event."
                 it shouldContain "Event cancelled"
