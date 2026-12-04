@@ -1,7 +1,10 @@
 {% extends "base.peb" %}
 {% block title %}Activities | Campus Clubs{% endblock %}
 {% block content %}
-<h1>Campus activities</h1>
+<div class="activities-heading">
+    <h1>Campus activities</h1>
+    <p>Find a club activity and save your spot.</p>
+</div>
 {% include "reminders.peb" %}
 <form class="filter" method="get" action="/events" aria-label="Find activities">
     <div>
@@ -28,7 +31,9 @@
     </div>
     <div>
         <label for="date">Activity date</label>
-        <input id="date" name="date" type="date" value="{{ date }}">
+        <input id="date" name="date" type="text" value="{{ date }}"
+               placeholder="YYYY-MM-DD" pattern="[0-9]{4}-[0-9]{2}-[0-9]{2}" maxlength="10"
+               title="Enter a date in YYYY-MM-DD format">
     </div>
     <div class="actions filter-actions">
         <button type="submit">Search</button>
@@ -40,15 +45,18 @@
     </div>
 </form>
 {% if events is empty %}
-<p>No published activities match these filters.</p>
+<p class="card">No published activities match these filters.</p>
 {% else %}
-<ul class="cards">
+<ul class="cards activity-grid">
     {% for event in events %}
-    <li class="card">
-        <h2><a href="/events/{{ event.id }}">{{ event.title }}</a></h2>
-        <p class="muted">{{ event.clubName }} · {{ event.details.category }}</p>
-        <p>{{ event.startLabel }} · {{ event.details.venue }}</p>
-        <p>{{ event.placesLeft }} places left · Register by {{ event.deadlineLabel }}</p>
+    <li class="card activity-card">
+        {% include "activity-cover.peb" %}
+        <div class="activity-summary">
+            <p class="club-label">{{ event.clubName }} · {{ event.details.category }}</p>
+            <h2><a href="/events/{{ event.id }}">{{ event.title }}</a></h2>
+            <p>{{ event.startLabel }}<br>{{ event.details.venue }}</p>
+            <p class="activity-deadline">{{ event.placesLeft }} places left<br>Register by {{ event.deadlineLabel }}</p>
+        </div>
     </li>
     {% endfor %}
 </ul>

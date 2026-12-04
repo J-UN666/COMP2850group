@@ -319,11 +319,13 @@ class ClubDatabase(url: String, private val clock: Clock = Clock.system(ZoneId.o
     private fun seedDemoData() {
         val guitar = Clubs.insertAndGetId { it[name] = "Guitar Society" }
         val sports = Clubs.insertAndGetId { it[name] = "Basketball Club" }
+        val chess = Clubs.insertAndGetId { it[name] = "Chess Club" }
         val demoUsers = listOf(
             User("20260001", "Lin Yue", Role.STUDENT, null),
             User("20260002", "Chen Rui", Role.STUDENT, null),
             User("organizer", "Huang Jie", Role.ORGANIZER, guitar.value),
             User("sports", "Tian Yu", Role.ORGANIZER, sports.value),
+            User("chess", "Zhou Ning", Role.ORGANIZER, chess.value),
             User("teacher", "Liu Min", Role.TEACHER, null)
         )
         for (user in demoUsers) {
@@ -349,5 +351,11 @@ class ClubDatabase(url: String, private val clock: Clock = Clock.system(ZoneId.o
         ), EventStatus.APPROVED)
         insertAnnouncement("organizer", guitar.value, "New members welcome",
             "Visit our beginner session to meet the club and try a guitar.")
+        val chessStart = start.plusDays(1)
+        insertEvent("chess", chess.value, EventDetails(
+            "Chess night for beginners", "Learn the basics and play a friendly game with the Chess Club.",
+            "Board games", "Student Activity Centre, Room 205", "Open to all students. Boards are provided.",
+            16, chessStart, chessStart.minusHours(4)
+        ), EventStatus.APPROVED)
     }
 }

@@ -76,7 +76,7 @@ data class StudentMessage(
 }
 
 val REMINDER_OPTIONS = linkedMapOf(60 to "1 hour", 180 to "3 hours", 1440 to "1 day")
-val CATEGORIES = listOf("Arts", "Music", "Sports", "Technology", "Volunteering", "Other")
+val CATEGORIES = listOf("Arts", "Board games", "Music", "Sports", "Technology", "Volunteering", "Other")
 
 private val displayFormat = DateTimeFormatter.ofPattern("d MMM yyyy, HH:mm", Locale.ENGLISH)
 

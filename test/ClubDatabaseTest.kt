@@ -46,7 +46,7 @@ class ClubDatabaseTest : FreeSpec({
 
             val reopened = ClubDatabase(url, clock)
             reopened.initialize()
-            reopened.clubs().size shouldBe 2
+            reopened.clubs().size shouldBe 3
             reopened.publishedEvent(event)?.placesLeft shouldBe 0
             reopened.registrations("20260001").single().reminderMinutes shouldBe 60
             reopened.login("20260001", "CampusDemo26!") shouldBe true

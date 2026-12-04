@@ -32,16 +32,6 @@ fun Route.clubRoutes(database: ClubDatabase, baseUrl: String) {
         }
     }
 
-    // A QR link opens the published details for guests and signed-in visitors.
-    authenticate("signed-in", optional = true) {
-        get("/events/{id}") {
-            val user = call.principal<UserSession>()?.userId?.let(database::user)
-            val event = call.eventId()?.let(database::publishedEvent)
-            if (event == null) call.notFound(user)
-            else call.eventPage(database, user, event)
-        }
-    }
-
     authenticate("signed-in") {
         post("/logout") {
             call.sessions.clear<UserSession>()
@@ -74,6 +64,14 @@ private fun Route.studentRoutes(database: ClubDatabase, baseUrl: String) {
                 "date" to date,
                 "reminders" to if (user.role == Role.STUDENT) database.dueReminders(user.id) else emptyList<Registration>()
             ))
+        }
+    }
+
+    get("/events/{id}") {
+        call.withUser(database) { user ->
+            val event = call.eventId()?.let(database::publishedEvent)
+            if (event == null) call.notFound(user)
+            else call.eventPage(database, user, event)
         }
     }
 
@@ -148,9 +146,9 @@ private fun Route.studentRoutes(database: ClubDatabase, baseUrl: String) {
 }
 
 private suspend fun RoutingCall.eventPage(
-    database: ClubDatabase, user: User?, event: ClubEvent, error: String? = null
+    database: ClubDatabase, user: User, event: ClubEvent, error: String? = null
 ) {
-    val registered = user?.role == Role.STUDENT && database.isRegistered(user.id, event.id)
+    val registered = user.role == Role.STUDENT && database.isRegistered(user.id, event.id)
     val unavailable = when {
         registered -> "You are already registered."
         !database.now().isBefore(event.details.deadline) -> "Registration has closed."
@@ -197,7 +195,7 @@ suspend fun RoutingCall.withUser(database: ClubDatabase, role: Role? = null, act
     }
 }
 
-suspend fun ApplicationCall.notFound(user: User?) = showPage("error", user,
+suspend fun ApplicationCall.notFound(user: User) = showPage("error", user,
     mapOf("title" to "Activity not found", "error" to "This activity does not exist or is unavailable."),
     HttpStatusCode.NotFound)
 
