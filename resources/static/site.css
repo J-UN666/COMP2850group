@@ -21,19 +21,75 @@ a:hover { color: #0a334f; }
     background: #fffdf8;
 }
 
-.navigation, .nav-links, .account, .actions {
+.navigation {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+    grid-template-areas: "brand links account";
+    align-items: center;
+    gap: 0.5rem 1rem;
+    min-height: 4.25rem;
+    padding-block: 0.5rem;
+}
+
+.site-name { grid-area: brand; color: #173e33; font-weight: 800; }
+
+.nav-links, .actions {
     display: flex;
     flex-wrap: wrap;
     align-items: center;
     gap: 0.7rem 1rem;
 }
 
-.navigation { min-height: 4.25rem; padding-block: 0.65rem; }
-.site-name { color: #173e33; font-weight: 800; text-decoration: none; }
-.nav-links a { color: #305346; font-size: 0.95rem; text-decoration: none; }
-.nav-links a:hover { text-decoration: underline; }
-.account { margin-left: auto; }
-.account span { font-size: 0.9rem; }
+.nav-links { grid-area: links; justify-content: center; gap: 0.25rem 0.5rem; }
+.nav-links a {
+    display: flex;
+    align-items: center;
+    min-height: 2.75rem;
+    padding-inline: 0.75rem;
+    border-radius: 0.55rem;
+    color: #305346;
+    font-size: 0.95rem;
+    font-weight: 600;
+    text-decoration: none;
+}
+.nav-links a:hover { background: #f0f4ef; }
+.nav-links a[aria-current] { background: #e3eee7; color: #174537; }
+
+.account { grid-area: account; position: relative; justify-self: end; max-width: 100%; }
+.account summary {
+    display: flex;
+    align-items: center;
+    gap: 0.55rem;
+    min-height: 2.75rem;
+    color: #305346;
+    font-size: 0.9rem;
+    list-style: none;
+    cursor: pointer;
+}
+.account summary span { overflow-wrap: anywhere; }
+.account summary::-webkit-details-marker { display: none; }
+.account summary::after {
+    content: "";
+    flex: none;
+    width: 0.4rem;
+    height: 0.4rem;
+    border: solid currentColor;
+    border-width: 0 1px 1px 0;
+    transform: translateY(-0.1rem) rotate(45deg);
+}
+.account[open] summary::after { transform: translateY(0.1rem) rotate(225deg); }
+.account-menu {
+    position: absolute;
+    z-index: 2;
+    inset-block-start: calc(100% + 0.25rem);
+    inset-inline-end: 0;
+    border: 1px solid #d6ded9;
+    border-radius: 0.65rem;
+    padding: 0.35rem;
+    background: #fffdf8;
+    box-shadow: 0 0.25rem 0.75rem #173e331a;
+}
+.account-menu button { white-space: nowrap; }
 main { padding-block: clamp(1.5rem, 4vw, 3rem) 4rem; }
 
 .skip {
@@ -139,10 +195,18 @@ summary { color: #174e73; cursor: pointer; padding-block: 0.3rem; }
 table { border-collapse: collapse; margin-bottom: 1rem; }
 th, td { text-align: left; padding: 0.4rem 1rem 0.4rem 0; border-bottom: 1px solid #d6ded9; }
 
+@media (max-width: 41rem) {
+    .navigation {
+        grid-template-columns: minmax(0, 1fr) auto;
+        grid-template-areas: "brand account" "links links";
+        row-gap: 0;
+    }
+    .nav-links { column-gap: 0.25rem; }
+    .nav-links a { padding-inline: 0.4rem; font-size: 0.85rem; }
+    .account { max-width: 8rem; }
+}
+
 @media (max-width: 38rem) {
-    .navigation { align-items: flex-start; }
-    .nav-links { order: 3; flex-basis: 100%; }
-    .account { justify-content: flex-end; }
     .facts { grid-template-columns: minmax(0, 1fr); gap: 0.1rem; }
     dd { margin-bottom: 0.45rem; }
 }

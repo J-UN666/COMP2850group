@@ -27,6 +27,31 @@ import java.util.UUID
 import javax.imageio.ImageIO
 
 class ClubSiteTest : FreeSpec({
+    "navigation identifies the current section for each account role" {
+        testApplication {
+            configureTestSite()
+            val currentLink = Regex("""<a\b(?=[^>]*\baria-current="([^"]+)")[^>]*\bhref="([^"]+)"[^>]*>""")
+            val pages = listOf(
+                Triple("20260001", "/events?q=chess", "/events" to "page"),
+                Triple("20260001", "/events/1", "/events" to "location"),
+                Triple("20260001", "/announcements", "/announcements" to "page"),
+                Triple("20260001", "/registrations", "/registrations" to "page"),
+                Triple("organizer", "/organizer/events/new", "/organizer" to "location"),
+                Triple("teacher", "/review", "/review" to "page")
+            )
+
+            for ((account, path, expected) in pages) {
+                val client = browser()
+                client.login(account).status shouldBe HttpStatusCode.Found
+                val response = client.get(path)
+                response.status shouldBe HttpStatusCode.OK
+                currentLink.findAll(response.bodyAsText()).map { match ->
+                    match.groupValues[2] to match.groupValues[1]
+                }.toList() shouldBe listOf(expected)
+            }
+        }
+    }
+
     "the chess cover is served on the activity list and detail pages" {
         testApplication {
             configureTestSite()
