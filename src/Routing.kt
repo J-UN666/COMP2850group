@@ -6,6 +6,7 @@ import io.ktor.http.HttpStatusCode
 import io.ktor.server.application.*
 import io.ktor.server.auth.*
 import io.ktor.server.pebble.respondTemplate
+import io.ktor.server.request.path
 import io.ktor.server.request.receiveParameters
 import io.ktor.server.response.*
 import io.ktor.server.routing.*
@@ -208,7 +209,12 @@ suspend fun ApplicationCall.showPage(
         "isOrganizer" to (user?.role == Role.ORGANIZER),
         "isTeacher" to (user?.role == Role.TEACHER)
     )
-    if (user != null) model["user"] = user
+    if (user != null) {
+        model["user"] = user
+        val path = request.path().trimEnd('/')
+        val section = path.removePrefix("/").substringBefore('/')
+        model["navCurrent"] = mapOf(section to if (path == "/$section") "page" else "location")
+    }
     for ((key, value) in values) {
         if (value != null) model[key] = value
     }
