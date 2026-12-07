@@ -13,11 +13,19 @@ fun Application.module() {
     Files.createDirectories(directory)
     val database = ClubDatabase("jdbc:h2:" + directory.resolve("clubs"))
     val baseUrl = System.getenv("CLUB_BASE_URL")?.trimEnd('/') ?: "http://localhost:8080"
-    configureClubSite(database, baseUrl)
+    val adminAccount = System.getenv("CLUB_ADMIN_ACCOUNT")
+    val adminPassword = System.getenv("CLUB_ADMIN_PASSWORD")
+    val administrator = if (adminAccount != null || adminPassword != null) {
+        require(!adminAccount.isNullOrBlank() && !adminPassword.isNullOrBlank()) {
+            "Set both CLUB_ADMIN_ACCOUNT and CLUB_ADMIN_PASSWORD to enable administrator setup."
+        }
+        InitialAdministrator(adminAccount.trim(), adminPassword)
+    } else null
+    configureClubSite(database, baseUrl, administrator)
 }
 
-fun Application.configureClubSite(database: ClubDatabase, baseUrl: String) {
-    database.initialize()
+fun Application.configureClubSite(database: ClubDatabase, baseUrl: String, administrator: InitialAdministrator? = null) {
+    database.initialize(administrator)
     configureAuthentication(database)
     install(Pebble) {
         loader(ClasspathLoader().apply { prefix = "templates" })

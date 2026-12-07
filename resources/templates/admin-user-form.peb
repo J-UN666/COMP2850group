@@ -1,0 +1,38 @@
+{% extends "base.peb" %}
+{% block title %}{% if account is not null %}Edit account{% else %}New account{% endif %} | Campus Clubs{% endblock %}
+{% block content %}
+<p><a href="/admin/users">Back to user accounts</a></p>
+<h1>{% if account is not null %}Edit account{% else %}New account{% endif %}</h1>
+{% if account is not null %}<p><strong>Account ID</strong> {{ account.id }}</p>{% endif %}
+<form class="stack narrow" method="post" action="/admin/users/{% if account is not null %}{{ account.id }}/edit{% else %}new{% endif %}">
+    <input type="hidden" name="csrf" value="{{ csrf }}">
+    {% if account is null %}
+    <label for="account">Account ID</label>
+    <input id="account" name="account" value="{{ fields.id }}" maxlength="32" autocomplete="off" required{% if invalidField == "account" %} aria-invalid="true" aria-describedby="form-error"{% endif %}>
+    {% endif %}
+    <label for="name">Full name</label>
+    <input id="name" name="name" value="{{ fields.name }}" maxlength="100" required{% if invalidField == "name" %} aria-invalid="true" aria-describedby="form-error"{% endif %}>
+    {% if account is null %}
+    <label for="password">Initial password</label>
+    <input id="password" name="password" type="password" minlength="12" maxlength="128" autocomplete="new-password" required aria-describedby="{% if invalidField == 'password' %}form-error {% endif %}password-hint"{% if invalidField == "password" %} aria-invalid="true"{% endif %}>
+    <p class="hint" id="password-hint">Use 12 to 128 characters.</p>
+    {% endif %}
+    <label for="role">Role</label>
+    <select id="role" name="role" required{% if invalidField == "role" %} aria-invalid="true"{% endif %}{% if account is not null or invalidField == "role" %} aria-describedby="{% if invalidField == 'role' %}form-error{% if account is not null %} {% endif %}{% endif %}{% if account is not null %}role-hint{% endif %}"{% endif %}>
+        <option value="">Select a role</option>
+        {% for role in roles %}
+        <option value="{{ role.name }}"{% if fields.role == role.name %} selected{% endif %}>{{ role.label }}</option>
+        {% endfor %}
+    </select>
+    {% if account is not null %}<p class="hint" id="role-hint">Changing the role changes this account's access. Existing activities and bookings are kept.</p>{% endif %}
+    <label for="club">Club</label>
+    <select id="club" name="club" aria-describedby="{% if invalidField == 'club' %}form-error {% endif %}club-hint"{% if invalidField == "club" %} aria-invalid="true"{% endif %}>
+        <option value="">No club</option>
+        {% for item in clubs %}
+        <option value="{{ item.id }}"{% if selectedClub == item.id %} selected{% endif %}>{{ item.name }}</option>
+        {% endfor %}
+    </select>
+    <p class="hint" id="club-hint">Required for organizers.</p>
+    <button type="submit">{% if account is not null %}Save changes{% else %}Create account{% endif %}</button>
+</form>
+{% endblock %}

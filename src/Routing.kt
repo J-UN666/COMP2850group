@@ -13,6 +13,7 @@ import io.ktor.server.routing.*
 import io.ktor.server.sessions.*
 import java.io.ByteArrayOutputStream
 import java.time.LocalDate
+import java.util.UUID
 
 fun Route.clubRoutes(database: ClubDatabase, baseUrl: String) {
     get("/") { call.respondRedirect("/events") }
@@ -22,9 +23,12 @@ fun Route.clubRoutes(database: ClubDatabase, baseUrl: String) {
 
     authenticate("login-form") {
         post("/login") {
-            val id = call.principal<UserIdPrincipal>()?.name ?: return@post call.respondRedirect("/login")
-            call.sessions.set(UserSession(id))
-            val home = when (database.user(id)?.role) {
+            val account = call.principal<AccountSnapshot>() ?: return@post call.respondRedirect("/login")
+            val role = account.user.role
+            val adminToken = if (role == Role.ADMINISTRATOR) UUID.randomUUID().toString() else null
+            call.sessions.set(UserSession(account.user.id, account.version, adminToken))
+            val home = when (role) {
+                Role.ADMINISTRATOR -> "/admin"
                 Role.TEACHER -> "/review"
                 Role.ORGANIZER -> "/organizer"
                 else -> "/events"
@@ -40,6 +44,7 @@ fun Route.clubRoutes(database: ClubDatabase, baseUrl: String) {
         }
         studentRoutes(database, baseUrl)
         managementRoutes(database)
+        adminRoutes(database)
     }
 }
 
@@ -93,7 +98,7 @@ private fun Route.studentRoutes(database: ClubDatabase, baseUrl: String) {
             if (event == null) return@withUser call.notFound(user)
             val agreed = call.receiveParameters()["eligible"] == "yes"
             try {
-                database.register(user.id, event.id, agreed)
+                call.writeAs(database, user.role) { database.register(it.id, event.id, agreed) }
                 call.respondRedirect("/registrations?notice=registered")
             } catch (problem: FormProblem) {
                 val current = database.publishedEvent(event.id)
@@ -111,7 +116,7 @@ private fun Route.studentRoutes(database: ClubDatabase, baseUrl: String) {
         call.withUser(database, Role.STUDENT) { user ->
             val id = call.eventId() ?: return@withUser call.notFound(user)
             try {
-                database.withdraw(user.id, id)
+                call.writeAs(database, user.role) { database.withdraw(it.id, id) }
                 call.respondRedirect("/registrations?notice=withdrawn")
             } catch (problem: FormProblem) {
                 call.registrationsPage(database, user, problem.message)
@@ -128,7 +133,7 @@ private fun Route.studentRoutes(database: ClubDatabase, baseUrl: String) {
                     "off" -> null
                     else -> option?.toIntOrNull() ?: throw FormProblem("Choose a reminder from the list.")
                 }
-                database.setReminder(user.id, id, minutes)
+                call.writeAs(database, user.role) { database.setReminder(it.id, id, minutes) }
                 call.respondRedirect("/registrations?notice=reminder")
             } catch (problem: FormProblem) {
                 call.registrationsPage(database, user, problem.message)
@@ -185,14 +190,24 @@ private suspend fun RoutingCall.registrationsPage(database: ClubDatabase, user: 
 
 fun RoutingCall.eventId(): Int? = parameters["id"]?.toIntOrNull()
 
+internal fun <T> RoutingCall.writeAs(database: ClubDatabase, role: Role, action: (User) -> T): T {
+    val session = principal<UserSession>() ?: throw AccountChanged()
+    return database.writeAs(session.userId, session.accountVersion, role, action)
+}
+
 suspend fun RoutingCall.withUser(database: ClubDatabase, role: Role? = null, action: suspend (User) -> Unit) {
-    val user = principal<UserSession>()?.userId?.let(database::user)
+    val user = principal<UserSession>()?.let { database.sessionUser(it.userId, it.accountVersion) }
     when {
         user == null -> respondRedirect("/login")
         role != null && user.role != role -> showPage("error", user,
             mapOf("title" to "Access denied", "error" to "This page is for another account role."),
             HttpStatusCode.Forbidden)
-        else -> action(user)
+        else -> try {
+            action(user)
+        } catch (_: AccountChanged) {
+            sessions.clear<UserSession>()
+            respondRedirect("/login")
+        }
     }
 }
 
@@ -207,7 +222,8 @@ suspend fun ApplicationCall.showPage(
     val model = mutableMapOf<String, Any>(
         "isStudent" to (user?.role == Role.STUDENT),
         "isOrganizer" to (user?.role == Role.ORGANIZER),
-        "isTeacher" to (user?.role == Role.TEACHER)
+        "isTeacher" to (user?.role == Role.TEACHER),
+        "isAdministrator" to (user?.role == Role.ADMINISTRATOR)
     )
     if (user != null) {
         model["user"] = user

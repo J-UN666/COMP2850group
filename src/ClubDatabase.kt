@@ -3,32 +3,135 @@ import org.jetbrains.exposed.v1.core.ResultRow
 import org.jetbrains.exposed.v1.core.SortOrder
 import org.jetbrains.exposed.v1.core.and
 import org.jetbrains.exposed.v1.core.eq
+import org.jetbrains.exposed.v1.core.inList
 import org.jetbrains.exposed.v1.jdbc.*
 import org.jetbrains.exposed.v1.jdbc.transactions.transaction
+import java.security.MessageDigest
+import java.sql.SQLException
 import java.time.Clock
 import java.time.LocalDateTime
 import java.time.ZoneId
+import java.util.HexFormat
 
 class ClubDatabase(url: String, private val clock: Clock = Clock.system(ZoneId.of("Asia/Shanghai"))) {
     private val db = Database.connect(url, driver = "org.h2.Driver")
 
     fun now(): LocalDateTime = LocalDateTime.now(clock)
 
-    // SchemaUtils creates missing tables. The seed runs only for a fresh database.
-    fun initialize() = transaction(db) {
+    fun initialize(administrator: InitialAdministrator? = null) = transaction(db) {
         SchemaUtils.create(Clubs, Users, Events, Registrations, Announcements, Messages)
+        SchemaUtils.addMissingColumnsStatements(Clubs, withLogs = false).forEach { exec(it) }
         if (Users.selectAll().empty()) seedDemoData()
+        initializeClubCovers()
+        if (administrator != null && Users.selectAll().where { Users.role eq Role.ADMINISTRATOR }.empty()) {
+            validateAccount(administrator.account, administrator.password)
+            check(findUser(administrator.account) == null) { "The configured administrator account ID is already in use." }
+            insertUser(User(administrator.account, "Administrator", Role.ADMINISTRATOR, null), administrator.password)
+        }
     }
 
     fun user(id: String): User? = transaction(db) { findUser(id)?.toUser() }
 
-    fun login(id: String, password: String): Boolean {
-        val hash = transaction(db) { findUser(id)?.get(Users.passwordHash) } ?: return false
-        return Password.check(password, hash).withScrypt()
+    fun login(id: String, password: String): Boolean = authenticate(id, password) != null
+
+    internal fun authenticate(id: String, password: String): AccountSnapshot? {
+        val row = transaction(db) { findUser(id) } ?: return null
+        if (!Password.check(password, row[Users.passwordHash]).withScrypt()) return null
+        return AccountSnapshot(row.toUser(), row.accountVersion())
+    }
+
+    internal fun sessionUser(id: String, version: String): User? = transaction(db) {
+        findUser(id)?.takeIf { it.accountVersion() == version }?.toUser()
+    }
+
+    internal fun <T> writeAs(id: String, version: String, role: Role, action: (User) -> T): T = transaction(db) {
+        // Hold the actor's row until the write commits so deletion cannot replace it mid-request.
+        val row = lockAccount(id)
+        if (row == null || row[Users.role] != role || row.accountVersion() != version) throw AccountChanged()
+        action(row.toUser())
+    }
+
+    internal fun managedAccountSnapshot(id: String): AccountSnapshot? = transaction(db) {
+        findUser(id)?.takeIf { it[Users.role] != Role.ADMINISTRATOR }?.let {
+            AccountSnapshot(it.toUser(), it.accountVersion())
+        }
     }
 
     fun clubs(): List<Club> = transaction(db) {
         Clubs.selectAll().orderBy(Clubs.name).map { Club(it[Clubs.id].value, it[Clubs.name]) }
+    }
+
+    fun club(id: Int): Club? = transaction(db) {
+        Clubs.selectAll().where { Clubs.id eq id }.singleOrNull()?.let { Club(id, it[Clubs.name]) }
+    }
+
+    fun accounts(): List<AccountSummary> = transaction(db) {
+        (Users leftJoin Clubs).selectAll().orderBy(Users.accountId).map {
+            AccountSummary(it.toUser(), it.getOrNull(Clubs.name))
+        }
+    }
+
+    fun createAccount(account: User, password: String) {
+        validateAccount(account.id, password)
+        try {
+            transaction(db) { insertUser(validateManagedAccount(account), password) }
+        } catch (error: SQLException) {
+            if (error.sqlState != "23505") throw error
+            throw FormProblem("That account ID is already in use.", "account")
+        }
+    }
+
+    fun updateAccount(account: User) = transaction(db) {
+        if (lockManagedAccount(account.id) == null) throw FormProblem("Account not found.")
+        val updated = validateManagedAccount(account)
+        Users.update({ Users.accountId eq account.id }) {
+            it[name] = updated.name
+            it[role] = updated.role
+            it[club] = updated.clubId
+        }
+    }
+
+    fun deleteAccount(id: String, version: String): Boolean = transaction(db) {
+        val account = lockManagedAccount(id) ?: return@transaction false
+        if (account.accountVersion() != version) throw FormProblem("This account changed. Review the confirmation again.")
+
+        deleteEvents(Events.select(Events.id).where { Events.organizer eq id })
+        Registrations.deleteWhere { student eq id }
+        Messages.deleteWhere { student eq id }
+        Announcements.deleteWhere { organizer eq id }
+        Users.deleteWhere { accountId eq id }
+        true
+    }
+
+    fun saveClub(id: Int?, name: String) {
+        if (name.length !in 1..100) throw FormProblem("Enter a club name (up to 100 characters).", "name")
+        try {
+            transaction(db) {
+                if (id == null) {
+                    Clubs.insert {
+                        it[Clubs.name] = name
+                        it[coverImage] = null
+                    }
+                } else {
+                    val changed = Clubs.update({ Clubs.id eq id }) { it[Clubs.name] = name }
+                    if (changed == 0) throw FormProblem("Club not found.")
+                }
+            }
+        } catch (error: SQLException) {
+            if (error.sqlState != "23505") throw error
+            throw FormProblem("A club with that name already exists.", "name")
+        }
+    }
+
+    fun deleteClub(id: Int): Boolean = transaction(db) {
+        val club = Clubs.select(Clubs.id).where { Clubs.id eq id }.forUpdate().singleOrNull()
+            ?: return@transaction false
+        val clubId = club[Clubs.id]
+        deleteEvents(Events.select(Events.id).where { Events.club eq clubId })
+        Announcements.deleteWhere { Announcements.club eq clubId }
+        Users.update({ Users.club eq clubId }) { it[Users.club] = null }
+        Clubs.deleteWhere { Clubs.id eq clubId }
+        true
     }
 
     fun publishedEvents(search: EventSearch): List<ClubEvent> = transaction(db) {
@@ -44,24 +147,24 @@ class ClubDatabase(url: String, private val clock: Clock = Clock.system(ZoneId.o
                     (search.clubId == null || row[Events.club].value == search.clubId) &&
                     (search.category.isBlank() || row[Events.category] == search.category) &&
                     (search.date == null || row[Events.startsAt].toLocalDate() == search.date)
-            }.map { it.toEvent(it[Clubs.name]) }
+            }.map { it.toEvent() }
     }
 
     fun publishedEvent(id: Int): ClubEvent? = transaction(db) {
         (Events innerJoin Clubs).selectAll()
             .where { (Events.id eq id) and (Events.status eq EventStatus.APPROVED) }
-            .singleOrNull()?.let { it.toEvent(it[Clubs.name]) }
+            .singleOrNull()?.toEvent()
     }
 
     fun organizerEvents(organizerId: String): List<ClubEvent> = transaction(db) {
         (Events innerJoin Clubs).selectAll().where { Events.organizer eq organizerId }
-            .orderBy(Events.submittedAt, SortOrder.DESC).map { it.toEvent(it[Clubs.name]) }
+            .orderBy(Events.submittedAt, SortOrder.DESC).map { it.toEvent() }
     }
 
     fun organizerEvent(organizerId: String, eventId: Int): ClubEvent? = transaction(db) {
         (Events innerJoin Clubs).selectAll()
             .where { (Events.id eq eventId) and (Events.organizer eq organizerId) }
-            .singleOrNull()?.let { it.toEvent(it[Clubs.name]) }
+            .singleOrNull()?.toEvent()
     }
 
     fun participants(organizerId: String, eventId: Int): List<User> = transaction(db) {
@@ -74,13 +177,13 @@ class ClubDatabase(url: String, private val clock: Clock = Clock.system(ZoneId.o
 
     fun pendingEvents(): List<ClubEvent> = transaction(db) {
         (Events innerJoin Clubs).selectAll().where { Events.status eq EventStatus.PENDING }
-            .orderBy(Events.submittedAt, SortOrder.ASC).map { it.toEvent(it[Clubs.name]) }
+            .orderBy(Events.submittedAt, SortOrder.ASC).map { it.toEvent() }
     }
 
     fun pendingEvent(id: Int): ClubEvent? = transaction(db) {
         (Events innerJoin Clubs).selectAll()
             .where { (Events.id eq id) and (Events.status eq EventStatus.PENDING) }
-            .singleOrNull()?.let { it.toEvent(it[Clubs.name]) }
+            .singleOrNull()?.toEvent()
     }
 
     fun createEvent(organizer: User, details: EventDetails): Int = transaction(db) {
@@ -194,7 +297,7 @@ class ClubDatabase(url: String, private val clock: Clock = Clock.system(ZoneId.o
         ((Registrations innerJoin Events) innerJoin Clubs).selectAll()
             .where { Registrations.student eq studentId }
             .orderBy(Events.startsAt).map {
-                Registration(it.toEvent(it[Clubs.name]), it[Registrations.active], it[Registrations.reminderMinutes])
+                Registration(it.toEvent(), it[Registrations.active], it[Registrations.reminderMinutes])
             }
     }
 
@@ -246,7 +349,46 @@ class ClubDatabase(url: String, private val clock: Clock = Clock.system(ZoneId.o
         }
     }
 
+    private fun validateAccount(id: String, password: String) {
+        if (!id.matches(Regex("[A-Za-z0-9][A-Za-z0-9._-]{0,31}"))) {
+            throw FormProblem("Use up to 32 letters, numbers, dots, underscores or hyphens. Start with a letter or number.", "account")
+        }
+        if (password.isBlank() || password.length !in 12..128) {
+            throw FormProblem("Enter a password with 12 to 128 characters.", "password")
+        }
+    }
+
+    private fun validateManagedAccount(account: User): User {
+        if (account.name.length !in 1..100) throw FormProblem("Enter a name (up to 100 characters).", "name")
+        if (account.role == Role.ADMINISTRATOR) throw FormProblem("Choose a role from the list.", "role")
+        if (account.role != Role.ORGANIZER) return account.copy(clubId = null)
+        val clubId = account.clubId ?: throw FormProblem("Select a club for the organizer.", "club")
+        if (Clubs.selectAll().where { Clubs.id eq clubId }.empty()) {
+            throw FormProblem("Select an existing club.", "club")
+        }
+        return account
+    }
+
     private fun findUser(id: String) = Users.selectAll().where { Users.accountId eq id }.singleOrNull()
+
+    private fun lockAccount(id: String): ResultRow? =
+        Users.selectAll().where { Users.accountId eq id }.forUpdate().singleOrNull()
+
+    private fun lockManagedAccount(id: String): ResultRow? =
+        lockAccount(id)?.takeIf { it[Users.role] != Role.ADMINISTRATOR }
+
+    // The salted password hash gives each recreated account a different version.
+    private fun ResultRow.accountVersion(): String = HexFormat.of().formatHex(
+        MessageDigest.getInstance("SHA-256").digest(this[Users.passwordHash].toByteArray())
+    )
+
+    private fun deleteEvents(events: Query) {
+        val ids = events.orderBy(Events.id).forUpdate().map { it[Events.id] }
+        if (ids.isEmpty()) return
+        Registrations.deleteWhere { event inList ids }
+        Messages.deleteWhere { event inList ids }
+        Events.deleteWhere { Events.id inList ids }
+    }
 
     private fun lockEvent(id: Int) = Events.selectAll().where { Events.id eq id }.forUpdate().singleOrNull()
         ?: throw FormProblem("Activity not found.")
@@ -284,10 +426,10 @@ class ClubDatabase(url: String, private val clock: Clock = Clock.system(ZoneId.o
         this[Events.requirements], this[Events.capacity], this[Events.startsAt], this[Events.deadline]
     )
 
-    private fun ResultRow.toEvent(clubName: String): ClubEvent {
+    private fun ResultRow.toEvent(): ClubEvent {
         val id = this[Events.id].value
-        return ClubEvent(id, eventDetails(), clubName, this[Events.status], this[Events.reviewReason],
-            this[Events.submittedAt], activeCount(id))
+        return ClubEvent(id, eventDetails(), this[Clubs.name], this[Events.status], this[Events.reviewReason],
+            this[Events.submittedAt], activeCount(id), this[Clubs.coverImage])
     }
 
     private fun insertEvent(owner: String, clubId: Int, details: EventDetails, state: EventStatus) =
@@ -316,6 +458,29 @@ class ClubDatabase(url: String, private val clock: Clock = Clock.system(ZoneId.o
         }
     }
 
+    private fun insertUser(user: User, password: String) {
+        val hash = Password.hash(password).addRandomSalt(8).withScrypt().result
+        Users.insert {
+            it[accountId] = user.id
+            it[name] = user.name
+            it[passwordHash] = hash
+            it[role] = user.role
+            it[club] = user.clubId
+        }
+    }
+
+    private fun initializeClubCovers() {
+        val originalCovers = mapOf(
+            "Guitar Society" to "guitar-cover.jpg",
+            "Basketball Club" to "basketball-cover.jpg",
+            "Chess Club" to "chess-cover.jpg"
+        )
+        for ((clubName, image) in originalCovers) {
+            Clubs.update({ (Clubs.name eq clubName) and (Clubs.coverImage eq "") }) { it[coverImage] = image }
+        }
+        Clubs.update({ Clubs.coverImage eq "" }) { it[coverImage] = null }
+    }
+
     private fun seedDemoData() {
         val guitar = Clubs.insertAndGetId { it[name] = "Guitar Society" }
         val sports = Clubs.insertAndGetId { it[name] = "Basketball Club" }
@@ -328,16 +493,7 @@ class ClubDatabase(url: String, private val clock: Clock = Clock.system(ZoneId.o
             User("chess", "Zhou Ning", Role.ORGANIZER, chess.value),
             User("teacher", "Liu Min", Role.TEACHER, null)
         )
-        for (user in demoUsers) {
-            val hash = Password.hash("CampusDemo26!").addRandomSalt(8).withScrypt().result
-            Users.insert {
-                it[accountId] = user.id
-                it[name] = user.name
-                it[passwordHash] = hash
-                it[role] = user.role
-                it[club] = user.clubId
-            }
-        }
+        for (user in demoUsers) insertUser(user, "CampusDemo26!")
         val start = now().plusDays(4).withHour(18).withMinute(30).withSecond(0).withNano(0)
         insertEvent("organizer", guitar.value, EventDetails(
             "Guitar practice for beginners", "Try a few basic chords with members of the Guitar Society.",

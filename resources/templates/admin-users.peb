@@ -1,0 +1,28 @@
+{% extends "base.peb" %}
+{% block title %}User accounts | Campus Clubs{% endblock %}
+{% block content %}
+<p><a href="/admin">Back to administration</a></p>
+<h1>User accounts</h1>
+<p class="actions"><a class="button" href="/admin/users/new">New account</a></p>
+<table class="admin-table" aria-label="User accounts">
+    <thead>
+        <tr><th scope="col">Account</th><th scope="col">Role and club</th><th scope="col">Actions</th></tr>
+    </thead>
+    <tbody>
+        {% for entry in accounts %}
+        <tr>
+            <td>{{ entry.user.name }} <small class="muted">{{ entry.user.id }}</small></td>
+            <td>{{ entry.user.role.label }}{% if entry.clubName is not null %}<small class="muted">{{ entry.clubName }}</small>{% endif %}</td>
+            <td>
+                {% if entry.editable %}
+                <div class="actions">
+                    <a href="/admin/users/{{ entry.user.id }}/edit" aria-label="Edit account {{ entry.user.id }}">Edit</a>
+                    <a href="/admin/users/{{ entry.user.id }}/delete" aria-label="Delete account {{ entry.user.id }}">Delete</a>
+                </div>
+                {% else %}–{% endif %}
+            </td>
+        </tr>
+        {% endfor %}
+    </tbody>
+</table>
+{% endblock %}

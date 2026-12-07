@@ -1,7 +1,3 @@
-{% if event.clubName == "Chess Club" %}
-<img class="activity-cover" src="/static/chess-cover.jpg" alt="">
-{% elseif event.clubName == "Basketball Club" %}
-<img class="activity-cover" src="/static/basketball-cover.jpg" alt="">
-{% elseif event.clubName == "Guitar Society" %}
-<img class="activity-cover" src="/static/guitar-cover.jpg" alt="">
+{% if event.coverImage is not null %}
+<img class="activity-cover" src="/static/{{ event.coverImage }}" alt="">
 {% endif %}

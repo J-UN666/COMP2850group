@@ -7,7 +7,7 @@ import io.ktor.server.sessions.*
 import kotlinx.serialization.Serializable
 
 @Serializable
-data class UserSession(val userId: String)
+data class UserSession(val userId: String, val accountVersion: String, val adminFormToken: String? = null)
 
 fun Application.configureAuthentication(database: ClubDatabase) {
     install(Sessions) {
@@ -24,9 +24,7 @@ fun Application.configureAuthentication(database: ClubDatabase) {
             userParamName = "account"
             passwordParamName = "password"
             validate { credentials ->
-                if (database.login(credentials.name.trim(), credentials.password)) {
-                    UserIdPrincipal(credentials.name.trim())
-                } else null
+                database.authenticate(credentials.name.trim(), credentials.password)
             }
             challenge {
                 call.showPage("login", values = mapOf(
@@ -37,7 +35,7 @@ fun Application.configureAuthentication(database: ClubDatabase) {
         }
 
         session<UserSession>("signed-in") {
-            validate { session -> session.takeIf { database.user(it.userId) != null } }
+            validate { session -> session.takeIf { database.sessionUser(it.userId, it.accountVersion) != null } }
             challenge {
                 val next = eventLink(call.request.uri)
                 call.respondRedirect(if (next == null) "/login" else "/login?next=$next")

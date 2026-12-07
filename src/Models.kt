@@ -3,7 +3,9 @@ import java.time.LocalDateTime
 import java.time.format.DateTimeFormatter
 import java.util.Locale
 
-enum class Role { STUDENT, ORGANIZER, TEACHER }
+enum class Role(val label: String) {
+    STUDENT("Student"), ORGANIZER("Organizer"), TEACHER("Teacher"), ADMINISTRATOR("Administrator")
+}
 
 enum class EventStatus(val label: String) {
     PENDING("Pending review"),
@@ -15,6 +17,16 @@ enum class EventStatus(val label: String) {
 data class Club(val id: Int, val name: String)
 
 data class User(val id: String, val name: String, val role: Role, val clubId: Int?)
+
+internal data class AccountSnapshot(val user: User, val version: String)
+
+internal class AccountChanged : IllegalStateException()
+
+class InitialAdministrator(val account: String, val password: String)
+
+data class AccountSummary(val user: User, val clubName: String?) {
+    val editable get() = user.role != Role.ADMINISTRATOR
+}
 
 data class EventDetails(
     val title: String,
@@ -34,7 +46,8 @@ data class ClubEvent(
     val status: EventStatus,
     val reviewReason: String?,
     val submittedAt: LocalDateTime,
-    val registered: Int
+    val registered: Int,
+    val coverImage: String? = null
 ) {
     val title get() = details.title
     val placesLeft get() = details.capacity - registered

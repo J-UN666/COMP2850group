@@ -1,0 +1,29 @@
+{% extends "base.peb" %}
+{% block title %}Clubs | Campus Clubs{% endblock %}
+{% block content %}
+<p><a href="/admin">Back to administration</a></p>
+<h1>Clubs</h1>
+<p class="actions"><a class="button" href="/admin/clubs/new">New club</a></p>
+{% if clubs is empty %}
+<p>There are no clubs yet.</p>
+{% else %}
+<table class="admin-table narrow" aria-label="Clubs">
+    <thead>
+        <tr><th scope="col">Club name</th><th scope="col">Actions</th></tr>
+    </thead>
+    <tbody>
+        {% for club in clubs %}
+        <tr>
+            <td>{{ club.name }}</td>
+            <td>
+                <div class="actions">
+                    <a href="/admin/clubs/{{ club.id }}/edit" aria-label="Rename {{ club.name }}">Rename</a>
+                    <a href="/admin/clubs/{{ club.id }}/delete" aria-label="Delete {{ club.name }}">Delete</a>
+                </div>
+            </td>
+        </tr>
+        {% endfor %}
+    </tbody>
+</table>
+{% endif %}
+{% endblock %}
