@@ -4,6 +4,8 @@ import org.jetbrains.exposed.v1.javatime.datetime
 
 object Clubs : IntIdTable("clubs") {
     val name = varchar("name", 100).uniqueIndex()
+    // An empty value marks a record that has not had its original cover assigned yet.
+    val coverImage = varchar("cover_image", 40).nullable().default("")
 }
 
 object Users : Table("users") {

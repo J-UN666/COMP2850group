@@ -1,0 +1,29 @@
+{% extends "base.peb" %}
+{% block title %}{% if account is not null %}Delete account{% else %}Delete club{% endif %} | Campus Clubs{% endblock %}
+{% block content %}
+{% if account is not null %}
+<h1>Delete account</h1>
+<div class="narrow">
+    <p><strong>{{ account.name }}</strong> ({{ account.id }})</p>
+    <p>This permanently deletes the account and its registrations, messages and announcements. It also deletes any activities the account submitted, including their registrations and messages.</p>
+</div>
+<form class="actions narrow" method="post" action="/admin/users/{{ account.id }}/delete">
+    <input type="hidden" name="csrf" value="{{ csrf }}">
+    <input type="hidden" name="accountVersion" value="{{ accountVersion }}">
+    <button class="danger" type="submit">Delete account</button>
+    <a href="/admin/users">Cancel</a>
+</form>
+{% else %}
+<h1>Delete club</h1>
+<div class="narrow">
+    <p><strong>{{ club.name }}</strong></p>
+    <p>This permanently deletes the club, its activities and announcements, and the registrations and messages for those activities.</p>
+    <p>Organizers keep their accounts. Assign them to a club before they submit new activities.</p>
+</div>
+<form class="actions narrow" method="post" action="/admin/clubs/{{ club.id }}/delete">
+    <input type="hidden" name="csrf" value="{{ csrf }}">
+    <button class="danger" type="submit">Delete club</button>
+    <a href="/admin/clubs">Cancel</a>
+</form>
+{% endif %}
+{% endblock %}

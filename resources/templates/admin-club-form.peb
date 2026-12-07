@@ -1,0 +1,12 @@
+{% extends "base.peb" %}
+{% block title %}{% if club is not null %}Rename club{% else %}New club{% endif %} | Campus Clubs{% endblock %}
+{% block content %}
+<p><a href="/admin/clubs">Back to clubs</a></p>
+<h1>{% if club is not null %}Rename club{% else %}New club{% endif %}</h1>
+<form class="stack narrow" method="post" action="/admin/clubs/{% if club is not null %}{{ club.id }}/edit{% else %}new{% endif %}">
+    <input type="hidden" name="csrf" value="{{ csrf }}">
+    <label for="name">Club name</label>
+    <input id="name" name="name" value="{{ name }}" maxlength="100" required{% if invalidField == "name" %} aria-invalid="true" aria-describedby="form-error"{% endif %}>
+    <button type="submit">{% if club is not null %}Save changes{% else %}Create club{% endif %}</button>
+</form>
+{% endblock %}

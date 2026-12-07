@@ -21,7 +21,7 @@ fun Route.managementRoutes(database: ClubDatabase) {
             call.withUser(database, Role.ORGANIZER) { user ->
                 val fields = EventFields.read(call.receiveParameters())
                 try {
-                    val id = database.createEvent(user, fields.details())
+                    val id = call.writeAs(database, user.role) { database.createEvent(it, fields.details()) }
                     call.respondRedirect("/organizer/events/$id?notice=submitted")
                 } catch (problem: FormProblem) {
                     call.eventForm(user, fields, problem = problem)
@@ -46,7 +46,7 @@ fun Route.managementRoutes(database: ClubDatabase) {
                 if (event == null) return@withUser call.notFound(user)
                 val fields = EventFields.read(call.receiveParameters())
                 try {
-                    database.editEvent(user.id, event.id, fields.details())
+                    call.writeAs(database, user.role) { database.editEvent(it.id, event.id, fields.details()) }
                     val notice = if (event.status == EventStatus.REJECTED) "submitted" else "updated"
                     call.respondRedirect("/organizer/events/${event.id}?notice=$notice")
                 } catch (problem: FormProblem) {
@@ -59,7 +59,7 @@ fun Route.managementRoutes(database: ClubDatabase) {
                 val event = call.eventId()?.let { database.organizerEvent(user.id, it) }
                 if (event == null) return@withUser call.notFound(user)
                 try {
-                    database.cancelEvent(user.id, event.id)
+                    call.writeAs(database, user.role) { database.cancelEvent(it.id, event.id) }
                     call.respondRedirect("/organizer/events/${event.id}?notice=cancelled")
                 } catch (problem: FormProblem) {
                     call.organizerPage(database, user, problem.message)
@@ -75,7 +75,7 @@ fun Route.managementRoutes(database: ClubDatabase) {
                 val title = form["title"].orEmpty().trim()
                 val body = form["body"].orEmpty().trim()
                 try {
-                    database.postAnnouncement(user, title, body)
+                    call.writeAs(database, user.role) { database.postAnnouncement(it, title, body) }
                     call.respondRedirect("/announcements?saved=yes")
                 } catch (problem: FormProblem) {
                     call.announcementForm(user, title, body, problem.message)
@@ -114,7 +114,7 @@ fun Route.managementRoutes(database: ClubDatabase) {
                         "reject" -> false
                         else -> throw FormProblem("Choose whether to approve or reject the activity.")
                     }
-                    database.reviewEvent(event.id, approve, reason)
+                    call.writeAs(database, user.role) { database.reviewEvent(event.id, approve, reason) }
                     val notice = if (approve) "approved" else "rejected"
                     call.respondRedirect("/review?notice=$notice")
                 } catch (problem: FormProblem) {

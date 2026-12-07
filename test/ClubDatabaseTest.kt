@@ -1,6 +1,8 @@
+import io.kotest.assertions.throwables.shouldThrow
 import io.kotest.core.spec.style.FreeSpec
 import io.kotest.matchers.shouldBe
 import java.nio.file.Files
+import java.sql.DriverManager
 import java.util.UUID
 import java.util.concurrent.CompletableFuture
 import java.util.concurrent.CountDownLatch
@@ -53,6 +55,74 @@ class ClubDatabaseTest : FreeSpec({
         } finally {
             directory.toFile().deleteRecursively()
         }
+    }
+
+    "the first administrator can be provisioned after the demo accounts already exist" {
+        val store = ClubDatabase("jdbc:h2:mem:${UUID.randomUUID()};DB_CLOSE_DELAY=-1", TestClock())
+        store.initialize()
+        store.user("site-admin") shouldBe null
+
+        store.initialize(InitialAdministrator("site-admin", "LocalAdmin26!"))
+        store.user("site-admin")?.role shouldBe Role.ADMINISTRATOR
+        store.login("site-admin", "LocalAdmin26!") shouldBe true
+        store.user("organizer")?.role shouldBe Role.ORGANIZER
+
+        store.initialize(InitialAdministrator("site-admin", "ChangedAdmin26!"))
+        store.initialize(InitialAdministrator("other-admin", "LocalAdmin26!"))
+        store.login("site-admin", "LocalAdmin26!") shouldBe true
+        store.login("site-admin", "ChangedAdmin26!") shouldBe false
+        store.user("other-admin") shouldBe null
+    }
+
+    "an upgraded club keeps its original activity cover after a rename" {
+        val url = "jdbc:h2:mem:${UUID.randomUUID()};DB_CLOSE_DELAY=-1"
+        val store = ClubDatabase(url, TestClock())
+        store.initialize()
+        DriverManager.getConnection(url).use { connection ->
+            connection.createStatement().use { it.execute("ALTER TABLE clubs DROP COLUMN IF EXISTS cover_image") }
+        }
+
+        val reopened = ClubDatabase(url, TestClock())
+        reopened.initialize()
+        val chess = reopened.clubs().single { it.name == "Chess Club" }
+        reopened.saveClub(chess.id, "Chess Society")
+        reopened.saveClub(null, "Chess Club")
+        reopened.initialize()
+
+        val originalEvent = reopened.publishedEvents(EventSearch("Chess night")).single()
+        originalEvent.clubName shouldBe "Chess Society"
+        originalEvent.coverImage shouldBe "chess-cover.jpg"
+
+        val newClub = reopened.clubs().single { it.name == "Chess Club" }
+        val organizer = reopened.user("chess")!!.copy(clubId = newClub.id)
+        val newEvent = reopened.createEvent(organizer, testActivity(TestClock()))
+        reopened.reviewEvent(newEvent, approved = true, reason = "")
+        reopened.publishedEvent(newEvent)?.coverImage shouldBe null
+    }
+
+    "an in-flight write cannot act on a replacement account with the same ID" {
+        val store = ClubDatabase("jdbc:h2:mem:${UUID.randomUUID()};DB_CLOSE_DELAY=-1", TestClock())
+        store.initialize()
+        val student = store.authenticate("20260001", "CampusDemo26!")!!
+        val event = store.publishedEvents(EventSearch("Guitar practice")).single()
+        store.deleteAccount(student.user.id, student.version) shouldBe true
+        store.createAccount(student.user.copy(name = "New student"), "CampusDemo26!")
+
+        shouldThrow<AccountChanged> {
+            store.writeAs(student.user.id, student.version, Role.STUDENT) { store.register(it.id, event.id, true) }
+        }
+        store.publishedEvent(event.id)?.registered shouldBe 0
+
+        val replacement = store.authenticate(student.user.id, "CampusDemo26!")!!
+        shouldThrow<FormProblem> {
+            store.writeAs(replacement.user.id, replacement.version, Role.STUDENT) {
+                store.register(it.id, event.id, true)
+                throw FormProblem("The request failed after writing.")
+            }
+        }
+        store.publishedEvent(event.id)?.registered shouldBe 0
+        store.writeAs(replacement.user.id, replacement.version, Role.STUDENT) { store.register(it.id, event.id, true) }
+        store.publishedEvent(event.id)?.registered shouldBe 1
     }
 })
 

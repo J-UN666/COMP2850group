@@ -194,6 +194,10 @@ summary { color: #174e73; cursor: pointer; padding-block: 0.3rem; }
 .qr-image { display: block; max-width: 100%; height: auto; }
 table { border-collapse: collapse; margin-bottom: 1rem; }
 th, td { text-align: left; padding: 0.4rem 1rem 0.4rem 0; border-bottom: 1px solid #d6ded9; }
+.admin-table { width: 100%; overflow-wrap: anywhere; }
+.admin-table td { vertical-align: top; }
+.admin-table small { display: block; }
+.admin-table th:last-child, .admin-table td:last-child { padding-right: 0; }
 
 @media (max-width: 41rem) {
     .navigation {

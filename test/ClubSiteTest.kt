@@ -209,6 +209,85 @@ class ClubSiteTest : FreeSpec({
         }
     }
 
+    "the administration pages and writes require an administrator" {
+        testApplication {
+            val database = configureTestSite()
+            browser().get("/admin").location shouldBe "/login"
+            for (account in listOf("20260001", "organizer", "teacher")) {
+                val viewer = browser()
+                viewer.login(account)
+                viewer.get("/admin").status shouldBe HttpStatusCode.Forbidden
+                viewer.get("/admin/users").status shouldBe HttpStatusCode.Forbidden
+                viewer.form("/admin/clubs/new", "name" to "Restricted club").status shouldBe HttpStatusCode.Forbidden
+                viewer.get("/events").bodyAsText() shouldNotContain "href=\"/admin\""
+            }
+            database.clubs().none { it.name == "Restricted club" } shouldBe true
+        }
+    }
+
+    "an administrator manages clubs and gives a new organizer a club for new activities" {
+        testApplication {
+            val database = configureTestSite(administrator = InitialAdministrator("site-admin", "AdminSetup26!"))
+            val admin = browser()
+            admin.login("site-admin", password = "AdminSetup26!").location shouldBe "/admin"
+            admin.get("/admin").bodyAsText().let {
+                it shouldContain "<h1>Administration</h1>"
+                it shouldContain "href=\"/admin\" aria-current=\"page\""
+                it shouldContain "href=\"/admin/users\""
+                it shouldContain "href=\"/admin/clubs\""
+            }
+            admin.form("/admin/clubs/new", "name" to "Blocked club").status shouldBe HttpStatusCode.Forbidden
+            database.clubs().none { it.name == "Blocked club" } shouldBe true
+
+            val clubToken = admin.adminToken("/admin/clubs/new")
+            admin.form("/admin/clubs/new", clubToken, "name" to " photography ").location shouldBe "/admin/clubs?notice=created"
+            val club = database.clubs().single { it.name == "photography" }
+            admin.form("/admin/clubs/${club.id}/edit", clubToken, "name" to "Photography Society").location shouldBe "/admin/clubs?notice=updated"
+            admin.get("/admin/clubs").bodyAsText() shouldContain "Photography Society"
+            admin.form("/admin/clubs/new", clubToken, "name" to "Photography Society").status shouldBe HttpStatusCode.BadRequest
+
+            val userToken = admin.adminToken("/admin/users/new")
+            val name = "name" to "Alex Chen"
+            val account = "account" to "photo-organizer"
+            val password = "password" to "PhotoOrganizer26!"
+            val invalid = admin.form("/admin/users/new", userToken, account, name, password, "role" to "ORGANIZER", "club" to "99999")
+            invalid.status shouldBe HttpStatusCode.BadRequest
+            invalid.bodyAsText().let {
+                it shouldContain "photo-organizer"
+                it shouldNotContain password.second
+            }
+            admin.form("/admin/users/new", userToken, account, name, password, "role" to "STUDENT", "club" to club.id.toString())
+                .location shouldBe "/admin/users?notice=created"
+            database.user("photo-organizer")?.clubId shouldBe null
+            admin.form("/admin/users/new", userToken, account, name, password, "role" to "STUDENT")
+                .status shouldBe HttpStatusCode.BadRequest
+            admin.form("/admin/users/photo-organizer/edit", userToken, name, "role" to "ADMINISTRATOR")
+                .status shouldBe HttpStatusCode.BadRequest
+            admin.get("/admin/users/site-admin/edit").status shouldBe HttpStatusCode.NotFound
+            admin.form("/admin/users/photo-organizer/edit", userToken, name, "role" to "ORGANIZER", "club" to club.id.toString())
+                .location shouldBe "/admin/users?notice=updated"
+            admin.get("/admin/users").bodyAsText().let {
+                it shouldContain "Photography Society"
+                it shouldContain "photo-organizer"
+                it shouldNotContain password.second
+            }
+
+            val organizer = browser()
+            organizer.login("photo-organizer", password = password.second).location shouldBe "/organizer"
+            val submission = organizer.form("/organizer/events/new", *activity(title = "Photography walk"))
+            submission.status shouldBe HttpStatusCode.Found
+            val eventId = submission.location.substringBefore('?').substringAfterLast('/').toInt()
+            database.pendingEvent(eventId)?.clubName shouldBe "Photography Society"
+
+            val teacher = browser()
+            teacher.login("teacher")
+            teacher.form("/review/$eventId", "decision" to "approve").location shouldBe "/review?notice=approved"
+            val student = browser()
+            student.login("20260001")
+            student.form("/events/$eventId/register", "eligible" to "yes").location shouldBe "/registrations?notice=registered"
+        }
+    }
+
     "an organizer can post a club announcement and students can read it" {
         testApplication {
             configureTestSite()
@@ -228,10 +307,120 @@ class ClubSiteTest : FreeSpec({
     }
 })
 
-private fun ApplicationTestBuilder.configureTestSite(clock: TestClock = TestClock()): ClubDatabase {
+class AdminDeletionTest : FreeSpec({
+    "deleting a student removes their records and invalidates their previous sign-in" {
+        testApplication {
+            val database = configureTestSite(administrator = InitialAdministrator("site-admin", "AdminSetup26!"))
+            val admin = browser()
+            admin.login("site-admin", password = "AdminSetup26!")
+            val originalStudent = browser()
+            originalStudent.login("20260001")
+            val event = database.publishedEvents(EventSearch("Guitar practice")).single()
+            database.register("20260001", event.id, true)
+            database.register("20260002", event.id, true)
+            database.editEvent("organizer", event.id, event.details.copy(venue = "Room 207"))
+            database.messages("20260001").size shouldBe 1
+
+            val path = "/admin/users/20260001/delete"
+            originalStudent.get(path).status shouldBe HttpStatusCode.Forbidden
+            val page = admin.get(path)
+            page.status shouldBe HttpStatusCode.OK
+            val html = page.bodyAsText()
+            html shouldContain "Delete account"
+            val token = adminField(html, "csrf")
+            val version = adminField(html, "accountVersion")
+            originalStudent.form(path, token, version).status shouldBe HttpStatusCode.Forbidden
+            admin.form(path, version).status shouldBe HttpStatusCode.Forbidden
+            database.user("20260001")?.id shouldBe "20260001"
+            admin.form(path, token, version).location shouldBe "/admin/users?notice=deleted"
+            database.user("20260001") shouldBe null
+            database.registrations("20260001").size shouldBe 0
+            database.messages("20260001").size shouldBe 0
+            database.registrations("20260002").single().event.id shouldBe event.id
+            database.messages("20260002").size shouldBe 1
+            database.publishedEvent(event.id)?.registered shouldBe 1
+
+            database.createAccount(User("20260001", "New student", Role.STUDENT, null), "CampusDemo26!")
+            originalStudent.get("/registrations").location shouldBe "/login"
+            admin.form(path, token, version).status shouldBe HttpStatusCode.Conflict
+            database.user("20260001")?.name shouldBe "New student"
+        }
+    }
+
+    "deleting an organizer deletes their activities and dependents while keeping their club" {
+        testApplication {
+            val database = configureTestSite(administrator = InitialAdministrator("site-admin", "AdminSetup26!"))
+            val admin = browser()
+            admin.login("site-admin", password = "AdminSetup26!")
+            val organizer = database.user("organizer")!!
+            val guitar = database.publishedEvents(EventSearch("Guitar practice")).single()
+            val chess = database.publishedEvents(EventSearch("Chess night")).single()
+            database.register("20260001", guitar.id, true)
+            database.register("20260001", chess.id, true)
+            database.editEvent(organizer.id, guitar.id, guitar.details.copy(venue = "Room 207"))
+            database.editEvent("chess", chess.id, chess.details.copy(venue = "Room 208"))
+            val pending = database.createEvent(organizer, EventFields.from(guitar.details).details())
+            database.announcements().size shouldBe 1
+            database.messages("20260001").size shouldBe 2
+
+            val path = "/admin/users/organizer/delete"
+            val html = admin.get(path).bodyAsText()
+            val token = adminField(html, "csrf")
+            admin.form("/admin/users/site-admin/delete", token).status shouldBe HttpStatusCode.NotFound
+            admin.form(path, token, adminField(html, "accountVersion")).location shouldBe "/admin/users?notice=deleted"
+            database.user(organizer.id) shouldBe null
+            database.club(organizer.clubId!!)?.name shouldBe "Guitar Society"
+            database.publishedEvent(guitar.id) shouldBe null
+            database.pendingEvent(pending) shouldBe null
+            database.announcements().size shouldBe 0
+            database.registrations("20260001").single().event.id shouldBe chess.id
+            database.messages("20260001").single().eventTitle shouldBe chess.title
+        }
+    }
+
+    "deleting a club deletes its content and clears its organizers' club assignment" {
+        testApplication {
+            val database = configureTestSite(administrator = InitialAdministrator("site-admin", "AdminSetup26!"))
+            val admin = browser()
+            admin.login("site-admin", password = "AdminSetup26!")
+            val organizer = database.user("organizer")!!
+            val guitar = database.publishedEvents(EventSearch("Guitar practice")).single()
+            val chess = database.publishedEvents(EventSearch("Chess night")).single()
+            database.postAnnouncement(database.user("chess")!!, "Chess update", "Chess remains open.")
+            database.register("20260001", guitar.id, true)
+            database.register("20260001", chess.id, true)
+            database.editEvent(organizer.id, guitar.id, guitar.details.copy(venue = "Room 207"))
+            database.messages("20260001").size shouldBe 1
+
+            val path = "/admin/clubs/${organizer.clubId}/delete"
+            val page = admin.get(path)
+            page.status shouldBe HttpStatusCode.OK
+            val html = page.bodyAsText()
+            html shouldContain "Delete club"
+            val token = adminField(html, "csrf")
+            val teacher = browser()
+            teacher.login("teacher")
+            teacher.form(path, token).status shouldBe HttpStatusCode.Forbidden
+            admin.form(path, token).location shouldBe "/admin/clubs?notice=deleted"
+            admin.form(path, token).status shouldBe HttpStatusCode.NotFound
+            database.club(organizer.clubId!!) shouldBe null
+            database.user(organizer.id)?.role shouldBe Role.ORGANIZER
+            database.user(organizer.id)?.clubId shouldBe null
+            database.login(organizer.id, "CampusDemo26!") shouldBe true
+            database.publishedEvent(guitar.id) shouldBe null
+            database.announcements().single().title shouldBe "Chess update"
+            database.registrations("20260001").single().event.id shouldBe chess.id
+            database.messages("20260001").size shouldBe 0
+        }
+    }
+})
+
+private fun ApplicationTestBuilder.configureTestSite(
+    clock: TestClock = TestClock(), administrator: InitialAdministrator? = null
+): ClubDatabase {
     environment { config = MapApplicationConfig() }
     val database = ClubDatabase("jdbc:h2:mem:${UUID.randomUUID()};DB_CLOSE_DELAY=-1", clock)
-    application { configureClubSite(database, "http://localhost:8080") }
+    application { configureClubSite(database, "http://localhost:8080", administrator) }
     return database
 }
 
@@ -242,10 +431,19 @@ private fun ApplicationTestBuilder.browser() = createClient {
 
 private val HttpResponse.location get() = headers[HttpHeaders.Location].orEmpty()
 
-private suspend fun HttpClient.login(account: String, next: String? = null): HttpResponse {
+private suspend fun HttpClient.login(account: String, next: String? = null, password: String = "CampusDemo26!"): HttpResponse {
     val path = if (next == null) "/login" else "/login?next=$next"
-    return form(path, "account" to account, "password" to "CampusDemo26!")
+    return form(path, "account" to account, "password" to password)
 }
+
+private suspend fun HttpClient.adminToken(path: String): Pair<String, String> {
+    val page = get(path)
+    page.status shouldBe HttpStatusCode.OK
+    return adminField(page.bodyAsText(), "csrf")
+}
+
+private fun adminField(html: String, name: String): Pair<String, String> =
+    name to Regex("""name="$name" value="([^"]+)"""").find(html)!!.groupValues[1]
 
 private suspend fun HttpClient.form(path: String, vararg fields: Pair<String, String>) =
     submitForm(path, parameters { fields.forEach { (name, value) -> append(name, value) } })

@@ -1,0 +1,15 @@
+{% extends "base.peb" %}
+{% block title %}Administration | Campus Clubs{% endblock %}
+{% block content %}
+<h1>Administration</h1>
+<ul class="cards narrow">
+    <li class="card">
+        <h2><a href="/admin/users">User accounts</a></h2>
+        <p>Create accounts, update roles and assign organizers to clubs.</p>
+    </li>
+    <li class="card">
+        <h2><a href="/admin/clubs">Clubs</a></h2>
+        <p>Add clubs and update club names.</p>
+    </li>
+</ul>
+{% endblock %}

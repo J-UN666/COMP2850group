@@ -18,6 +18,7 @@
             {% if isStudent %}<a href="/registrations"{% if navCurrent.registrations is not null %} aria-current="{{ navCurrent.registrations }}"{% endif %}>My registrations</a>{% endif %}
             {% if isOrganizer %}<a href="/organizer"{% if navCurrent.organizer is not null %} aria-current="{{ navCurrent.organizer }}"{% endif %}>Manage activities</a>{% endif %}
             {% if isTeacher %}<a href="/review"{% if navCurrent.review is not null %} aria-current="{{ navCurrent.review }}"{% endif %}>Review activities</a>{% endif %}
+            {% if isAdministrator %}<a href="/admin"{% if navCurrent.admin is not null %} aria-current="{{ navCurrent.admin }}"{% endif %}>Administration</a>{% endif %}
         </nav>
         <details class="account">
             <summary><span>{{ user.name }}</span></summary>
