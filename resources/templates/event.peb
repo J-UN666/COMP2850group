@@ -1,28 +1,34 @@
 {% extends "base.peb" %}
 {% block title %}{{ event.title }} | Campus Clubs{% endblock %}
 {% block content %}
-<p><a href="/events">All activities</a></p>
+{% if user is not null %}<p><a href="/events">All activities</a></p>{% endif %}
 <div class="activity-detail">
     {% include "activity-cover.peb" %}
     <h1>{{ event.title }}</h1>
 </div>
 {% include "event-facts.peb" %}
 <h2>Registration</h2>
-{% if isStudent %}
+{% if isStudent or (user is null) %}
     {% if unavailable is not null %}
         {% if error != unavailable %}<p>{{ unavailable }}</p>{% endif %}
         {% if registered %}<p><a href="/registrations">View my registrations</a></p>{% endif %}
     {% else %}
         <p>{{ event.placesLeft }} places left</p>
+        {% if isStudent %}
         <form class="stack" action="/events/{{ event.id }}/register" method="post">
             <label class="checkbox"><input type="checkbox" name="eligible" value="yes" required>
                 I meet the participant requirements.</label>
             <button type="submit">Confirm registration</button>
         </form>
+        {% else %}
+        <p><a class="button" href="/login?next=/events/{{ event.id }}">Sign in to register</a></p>
+        {% endif %}
     {% endif %}
 {% endif %}
+{% if user is not null %}
 <details class="qr">
     <summary>Registration QR code</summary>
     {% include "qr.peb" %}
 </details>
+{% endif %}
 {% endblock %}
