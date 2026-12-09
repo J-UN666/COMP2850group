@@ -18,7 +18,7 @@
 <div class="narrow">
     <p><strong>{{ club.name }}</strong></p>
     <p>This permanently deletes the club, its activities and announcements, and the registrations and messages for those activities.</p>
-    <p>Organizers keep their accounts. Assign them to a club before they submit new activities.</p>
+    <p>Organisers keep their accounts. Assign them to a club before they submit new activities.</p>
 </div>
 <form class="actions narrow" method="post" action="/admin/clubs/{{ club.id }}/delete">
     <input type="hidden" name="csrf" value="{{ csrf }}">

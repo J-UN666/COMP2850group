@@ -51,10 +51,8 @@ class ClubDatabase(url: String, private val clock: Clock = Clock.system(ZoneId.o
         action(row.toUser())
     }
 
-    internal fun managedAccountSnapshot(id: String): AccountSnapshot? = transaction(db) {
-        findUser(id)?.takeIf { it[Users.role] != Role.ADMINISTRATOR }?.let {
-            AccountSnapshot(it.toUser(), it.accountVersion())
-        }
+    internal fun accountSnapshot(id: String): AccountSnapshot? = transaction(db) {
+        findUser(id)?.let { AccountSnapshot(it.toUser(), it.accountVersion()) }
     }
 
     fun clubs(): List<Club> = transaction(db) {
@@ -82,7 +80,7 @@ class ClubDatabase(url: String, private val clock: Clock = Clock.system(ZoneId.o
     }
 
     fun updateAccount(account: User) = transaction(db) {
-        if (lockManagedAccount(account.id) == null) throw FormProblem("Account not found.")
+        if (lockAccount(account.id) == null) throw FormProblem("Account not found.")
         val updated = validateManagedAccount(account)
         Users.update({ Users.accountId eq account.id }) {
             it[name] = updated.name
@@ -92,7 +90,7 @@ class ClubDatabase(url: String, private val clock: Clock = Clock.system(ZoneId.o
     }
 
     fun deleteAccount(id: String, version: String): Boolean = transaction(db) {
-        val account = lockManagedAccount(id) ?: return@transaction false
+        val account = lockAccount(id) ?: return@transaction false
         if (account.accountVersion() != version) throw FormProblem("This account changed. Review the confirmation again.")
 
         deleteEvents(Events.select(Events.id).where { Events.organizer eq id })
@@ -360,9 +358,8 @@ class ClubDatabase(url: String, private val clock: Clock = Clock.system(ZoneId.o
 
     private fun validateManagedAccount(account: User): User {
         if (account.name.length !in 1..100) throw FormProblem("Enter a name (up to 100 characters).", "name")
-        if (account.role == Role.ADMINISTRATOR) throw FormProblem("Choose a role from the list.", "role")
         if (account.role != Role.ORGANIZER) return account.copy(clubId = null)
-        val clubId = account.clubId ?: throw FormProblem("Select a club for the organizer.", "club")
+        val clubId = account.clubId ?: throw FormProblem("Select the club this account will represent.", "club")
         if (Clubs.selectAll().where { Clubs.id eq clubId }.empty()) {
             throw FormProblem("Select an existing club.", "club")
         }
@@ -373,9 +370,6 @@ class ClubDatabase(url: String, private val clock: Clock = Clock.system(ZoneId.o
 
     private fun lockAccount(id: String): ResultRow? =
         Users.selectAll().where { Users.accountId eq id }.forUpdate().singleOrNull()
-
-    private fun lockManagedAccount(id: String): ResultRow? =
-        lockAccount(id)?.takeIf { it[Users.role] != Role.ADMINISTRATOR }
 
     // The salted password hash gives each recreated account a different version.
     private fun ResultRow.accountVersion(): String = HexFormat.of().formatHex(

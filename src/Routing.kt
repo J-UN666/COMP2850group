@@ -25,8 +25,7 @@ fun Route.clubRoutes(database: ClubDatabase, baseUrl: String) {
         post("/login") {
             val account = call.principal<AccountSnapshot>() ?: return@post call.respondRedirect("/login")
             val role = account.user.role
-            val adminToken = if (role == Role.ADMINISTRATOR) UUID.randomUUID().toString() else null
-            call.sessions.set(UserSession(account.user.id, account.version, adminToken))
+            call.sessions.set(UserSession(account.user.id, account.version, UUID.randomUUID().toString()))
             val home = when (role) {
                 Role.ADMINISTRATOR -> "/admin"
                 Role.TEACHER -> "/review"

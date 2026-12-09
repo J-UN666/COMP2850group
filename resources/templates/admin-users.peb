@@ -14,7 +14,7 @@
             <td>{{ entry.user.name }} <small class="muted">{{ entry.user.id }}</small></td>
             <td>{{ entry.user.role.label }}{% if entry.clubName is not null %}<small class="muted">{{ entry.clubName }}</small>{% endif %}</td>
             <td>
-                {% if entry.editable %}
+                {% if entry.user.id != user.id %}
                 <div class="actions">
                     <a href="/admin/users/{{ entry.user.id }}/edit" aria-label="Edit account {{ entry.user.id }}">Edit</a>
                     <a href="/admin/users/{{ entry.user.id }}/delete" aria-label="Delete account {{ entry.user.id }}">Delete</a>

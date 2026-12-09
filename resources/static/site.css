@@ -136,6 +136,8 @@ p, h1, h2 { margin-block: 0 0.75rem; }
 .stack > label:not(:first-child) { margin-top: 0.45rem; }
 .stack > button, .stack > .actions { margin-top: 0.5rem; justify-self: start; }
 .stack .hint { margin-bottom: 0; }
+.organiser-club { margin-top: 0.45rem; }
+.stack:has(> #role option:checked:not([value="ORGANIZER"])) > .organiser-club { display: none; }
 label { display: block; font-weight: 600; }
 .checkbox { display: flex; align-items: center; gap: 0.5rem; font-weight: 400; }
 

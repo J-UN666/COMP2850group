@@ -5,7 +5,7 @@
 <ul class="cards narrow">
     <li class="card">
         <h2><a href="/admin/users">User accounts</a></h2>
-        <p>Create accounts, update roles and assign organizers to clubs.</p>
+        <p>Create accounts, update roles and assign organisers to clubs.</p>
     </li>
     <li class="card">
         <h2><a href="/admin/clubs">Clubs</a></h2>

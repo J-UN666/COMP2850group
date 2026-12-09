@@ -284,7 +284,7 @@ class ClubSiteTest : FreeSpec({
             database.user("photo-organizer")?.clubId shouldBe null
             admin.form("/admin/users/new", userToken, account, name, password, "role" to "STUDENT")
                 .status shouldBe HttpStatusCode.BadRequest
-            admin.form("/admin/users/photo-organizer/edit", userToken, name, "role" to "ADMINISTRATOR")
+            admin.form("/admin/users/photo-organizer/edit", userToken, name, "role" to "INVALID")
                 .status shouldBe HttpStatusCode.BadRequest
             admin.get("/admin/users/site-admin/edit").status shouldBe HttpStatusCode.NotFound
             admin.form("/admin/users/photo-organizer/edit", userToken, name, "role" to "ORGANIZER", "club" to club.id.toString())
@@ -308,6 +308,49 @@ class ClubSiteTest : FreeSpec({
             val student = browser()
             student.login("20260001")
             student.form("/events/$eventId/register", "eligible" to "yes").location shouldBe "/registrations?notice=registered"
+        }
+    }
+
+    "the account form grants all four roles while protecting the signed-in administrator" {
+        testApplication {
+            val database = configureTestSite(administrator = InitialAdministrator("site-admin", "AdminSetup26!"))
+            val admin = browser()
+            admin.login("site-admin", password = "AdminSetup26!")
+            val form = admin.get("/admin/users/new").bodyAsText()
+            for (label in listOf("Student", "Teacher", "Organiser", "Administrator")) {
+                form shouldContain ">$label</option>"
+            }
+            form shouldContain "Club to represent"
+            form shouldNotContain "Required for organizers"
+            val token = adminField(form, "csrf")
+
+            val newAccount = arrayOf("account" to "second-admin", "name" to "Second Admin", "password" to "AdminSetup26!")
+            admin.form("/admin/users/new", token, *newAccount, "role" to "ADMINISTRATOR")
+                .location shouldBe "/admin/users?notice=created"
+            val secondAdmin = browser()
+            secondAdmin.login("second-admin", password = "AdminSetup26!").location shouldBe "/admin"
+            admin.form("/admin/users/site-admin/edit", token, "name" to "First Admin", "role" to "STUDENT")
+                .status shouldBe HttpStatusCode.NotFound
+
+            val approver = browser()
+            approver.login("teacher").location shouldBe "/review"
+            admin.form("/admin/users/teacher/edit", token, "name" to "Liu Min", "role" to "ADMINISTRATOR")
+                .location shouldBe "/admin/users?notice=updated"
+            val approverToken = approver.adminToken("/admin/clubs/new")
+            approver.form("/admin/clubs/new", approverToken, "name" to "Film Club")
+                .location shouldBe "/admin/clubs?notice=created"
+
+            val secondToken = secondAdmin.adminToken("/admin/users/new")
+            secondAdmin.form("/admin/users/teacher/edit", secondToken, "name" to "Liu Min", "role" to "TEACHER")
+                .location shouldBe "/admin/users?notice=updated"
+            approver.form("/admin/clubs/new", approverToken, "name" to "Unavailable Club").status shouldBe HttpStatusCode.Forbidden
+            database.user("teacher")?.role shouldBe Role.TEACHER
+
+            val deletePath = "/admin/users/second-admin/delete"
+            val confirmation = admin.get(deletePath).bodyAsText()
+            admin.form(deletePath, token, adminField(confirmation, "accountVersion")).location shouldBe "/admin/users?notice=deleted"
+            database.user("second-admin") shouldBe null
+            database.user("site-admin")?.role shouldBe Role.ADMINISTRATOR
         }
     }
 

@@ -7,7 +7,7 @@ import io.ktor.server.sessions.*
 import kotlinx.serialization.Serializable
 
 @Serializable
-data class UserSession(val userId: String, val accountVersion: String, val adminFormToken: String? = null)
+data class UserSession(val userId: String, val accountVersion: String, val adminFormToken: String)
 
 fun Application.configureAuthentication(database: ClubDatabase) {
     install(Sessions) {
