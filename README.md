@@ -2,49 +2,71 @@
 
 COMP2850 G14 的校园社团活动发布与报名项目。组织者提交活动，老师审核发布，学生查找活动并报名，管理员负责账号与社团管理。页面使用 Pebble 生成，所有表单由 Ktor 处理，业务数据保存在本地 H2 数据库。
 
-## 启动和测试
+## 本地启动
 
 从项目根目录运行。首次运行时，课程的 Kotlin Toolchain 启动脚本会下载所需工具和依赖。JetBrains 启动脚本的许可见 [Apache 2.0](LICENSE-kotlin-toolchain.txt)。
 
-```sh
-./run
+| 终端 | 启动命令 |
+| --- | --- |
+| Windows PowerShell | `.\run.bat` |
+| Windows 命令提示符 | `run.bat` |
+| macOS 或 Linux | `./run` |
+
+启动后，学生、组织者、老师和管理员都从同一个网页登录。活动时间和报名截止时间统一使用中国时间。 [打开 Campus Clubs](http://localhost:8080)
+
+### 首次启用管理员
+
+每份数据库只需创建一次管理员。已有活动和报名的数据库也可以启用。若应用正在运行，先停止应用，再从项目根目录运行对应的一组课程演示命令。
+
+**Windows PowerShell**
+
+```powershell
+$env:CLUB_ADMIN_ACCOUNT = 'admin'
+$env:CLUB_ADMIN_PASSWORD = 'CampusDemo26!'
+.\run.bat
 ```
 
-Windows 在命令提示符运行 `run.bat`。运行后打开 [http://localhost:8080](http://localhost:8080)。活动和报名截止时间统一使用中国时间。
+**Windows 命令提示符**
+
+```bat
+set "CLUB_ADMIN_ACCOUNT=admin"
+set "CLUB_ADMIN_PASSWORD=CampusDemo26!"
+run.bat
+```
+
+**macOS 或 Linux**
+
+```sh
+CLUB_ADMIN_ACCOUNT=admin CLUB_ADMIN_PASSWORD='CampusDemo26!' ./run
+```
+
+打开登录页，用 `admin` 和 `CampusDemo26!` 登录后，默认进入 **Administration**（`/admin`）。账号保存在 `data/clubs.mv.db` 中，以后使用同一份数据库时，直接运行上面的普通启动命令即可。 [打开登录页](http://localhost:8080/login)
+
+如需自定义初始凭据，账号可以使用 1 至 32 个英文字母、数字、点、下划线或连字符，以字母或数字开头。密码长度为 12 至 128 个字符。
+
+## 演示账号
 
 | 角色 | 演示账号 |
 | --- | --- |
-| 学生 | `20260001` 或 `20260002` |
-| 社团组织者 | `organizer`（吉他社）、`sports`（篮球社）或 `chess`（棋社） |
-| 审核老师 | `teacher` |
-| 系统管理员 | `admin`（按下文启用） |
+| Student（活动参与者） | `20260001` 或 `20260002` |
+| Teacher（活动审核者） | `teacher` |
+| Organiser（活动发布者） | `organizer`（吉他社）、`sports`（篮球社）或 `chess`（棋社） |
+| Administrator（系统管理员） | `admin`（需先完成首次启用） |
 
 演示密码均为 `CampusDemo26!`。应用使用本地演示账号模拟校园登录。
 
 全新数据库会预置棋社账号和带封面的 Chess night for beginners 活动。使用已有数据库时，已发布的 Chess Club 活动也会显示同一张封面。
 
-```sh
-./kotlin test
-```
+## 管理员后台功能
 
-Windows 使用 `kotlin.bat test`。路由测试使用 Kotest 和 Ktor 的 `testApplication`，各自连接独立的 H2 内存数据库。测试覆盖并发报名、文件数据库持久化、管理员权限、级联删除和已删除账号的旧会话失效。
+- 在 **User accounts** 中创建或编辑账号，可以分配 **Student**、**Teacher**、**Organiser** 或 **Administrator**。选择 **Organiser** 后，使用 **Club to represent** 指定这个账号代表的社团。修改角色会更新访问权限，已有活动和报名记录会保留。更换所属社团后，新活动使用新的社团，先前提交的活动仍归原社团。
+- 管理员可以管理其他管理员账号。当前登录的管理员账号会保留自身权限。
+- 在 **Clubs** 中创建或重命名社团。
 
-## 管理员后台
+两个列表的 **Delete** 都会先打开确认页。确认后，后端在一个数据库事务中清理关联内容。
 
-第一次启用后台时，在启动应用前设置 `CLUB_ADMIN_ACCOUNT` 和 `CLUB_ADMIN_PASSWORD`。账号由 1 至 32 个英文字母、数字、点、下划线或连字符组成，以字母或数字开头。密码为 12 至 128 个字符。课程演示使用 `admin` 账号，按下列 PowerShell 步骤启动时，在提示中输入 `CampusDemo26!`。
-
-```powershell
-$env:CLUB_ADMIN_ACCOUNT = 'admin'
-$adminPassword = Read-Host 'Administrator password' -AsSecureString
-$env:CLUB_ADMIN_PASSWORD = [System.Net.NetworkCredential]::new('', $adminPassword).Password
-.\run.bat
-```
-
-macOS 和 Linux 可以在启动 `./run` 的终端中导出同名变量。已有数据库也支持初始化首个管理员。账号写入数据库后，后续启动可省略这两个变量。
-
-管理员从同一个登录页进入 **Administration**。在 **User accounts** 中创建或编辑学生、组织者和老师账号，为组织者选择所属社团。在 **Clubs** 中创建或重命名社团。角色变更会改变账号访问权限，已有活动和报名记录会保留。组织者改换社团后，新活动使用当前社团，已提交的活动保留原有社团关联。
-
-两个列表都提供 **Delete** 确认页。删除业务账号会同时删除它的报名、站内消息、公告和提交的活动，并清理这些活动下的报名和消息。删除社团会同时删除该社团的活动、公告，以及这些活动的报名和消息。原属该社团的组织者账号会解除社团归属，可在后台重新分配。每次删除在一个数据库事务中完成。
+- 删除账号会清理该账号的报名、站内消息、公告和提交的活动，以及这些活动的报名和消息。
+- 删除社团会清理该社团的活动、公告，以及这些活动的报名和消息。原属该社团的组织者账号会解除社团归属，可以在后台重新分配。
 
 ## 演示流程
 
@@ -61,6 +83,10 @@ CLUB_BASE_URL=http://192.168.1.20:8080 ./run
 ```
 
 Windows 命令提示符下先运行 `set CLUB_BASE_URL=http://192.168.1.20:8080`，然后运行 `run.bat`。二维码由 ZXing 生成，PNG 里只包含活动详情链接。在同一台电脑演示时，默认的 `http://localhost:8080` 即可。
+
+## 运行测试
+
+macOS 或 Linux 运行 `./kotlin test`，Windows 运行 `kotlin.bat test`（PowerShell 中使用 `.\kotlin.bat test`）。路由测试使用 Kotest 和 Ktor 的 `testApplication`，各自连接独立的 H2 内存数据库。测试覆盖并发报名、文件数据库持久化、管理员权限、级联删除和已删除账号的旧会话失效。
 
 ## 项目结构
 

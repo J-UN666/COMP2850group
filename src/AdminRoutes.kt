@@ -5,8 +5,6 @@ import io.ktor.server.request.receiveParameters
 import io.ktor.server.response.respondRedirect
 import io.ktor.server.routing.*
 
-private val managedRoles = Role.entries.filter { it != Role.ADMINISTRATOR }
-
 fun Route.adminRoutes(database: ClubDatabase) {
     route("/admin") {
         get {
@@ -37,7 +35,7 @@ private fun Route.adminAccountRoutes(database: ClubDatabase) {
             call.withAdminForm(database) { user, form ->
                 val fields = AccountFields.read(form)
                 try {
-                    database.createAccount(fields.toUser(), form["password"].orEmpty())
+                    call.writeAs(database, user.role) { database.createAccount(fields.toUser(), form["password"].orEmpty()) }
                     call.respondRedirect("/admin/users?notice=created")
                 } catch (problem: FormProblem) {
                     call.accountForm(database, user, fields, problem = problem)
@@ -46,16 +44,17 @@ private fun Route.adminAccountRoutes(database: ClubDatabase) {
         }
         get("/{accountId}/edit") {
             call.withUser(database, Role.ADMINISTRATOR) { user ->
-                val account = call.managedAccount(database) ?: return@withUser call.adminNotFound(user, "Account")
+                val account = call.otherAccountId(user)?.let(database::user) ?: return@withUser call.adminNotFound(user, "Account")
                 call.accountForm(database, user, AccountFields.from(account), account)
             }
         }
         post("/{accountId}/edit") {
             call.withAdminForm(database) { user, form ->
-                val account = call.managedAccount(database) ?: return@withAdminForm call.adminNotFound(user, "Account")
+                val account = call.otherAccountId(user)?.let(database::user)
+                    ?: return@withAdminForm call.adminNotFound(user, "Account")
                 val fields = AccountFields.read(form, account.id)
                 try {
-                    database.updateAccount(fields.toUser())
+                    call.writeAs(database, user.role) { database.updateAccount(fields.toUser()) }
                     call.respondRedirect("/admin/users?notice=updated")
                 } catch (problem: FormProblem) {
                     call.accountForm(database, user, fields, account, problem)
@@ -64,21 +63,24 @@ private fun Route.adminAccountRoutes(database: ClubDatabase) {
         }
         get("/{accountId}/delete") {
             call.withUser(database, Role.ADMINISTRATOR) { user ->
-                val account = call.parameters["accountId"]?.let(database::managedAccountSnapshot)
+                val account = call.otherAccountId(user)?.let(database::accountSnapshot)
                     ?: return@withUser call.adminNotFound(user, "Account")
                 call.confirmDeletion(user, account = account)
             }
         }
         post("/{accountId}/delete") {
             call.withAdminForm(database) { user, form ->
-                val id = call.parameters["accountId"] ?: return@withAdminForm call.adminNotFound(user, "Account")
+                val id = call.otherAccountId(user) ?: return@withAdminForm call.adminNotFound(user, "Account")
                 try {
-                    if (!database.deleteAccount(id, form["accountVersion"].orEmpty())) {
+                    val deleted = call.writeAs(database, user.role) {
+                        database.deleteAccount(id, form["accountVersion"].orEmpty())
+                    }
+                    if (!deleted) {
                         return@withAdminForm call.adminNotFound(user, "Account")
                     }
                     call.respondRedirect("/admin/users?notice=deleted")
                 } catch (problem: FormProblem) {
-                    val account = database.managedAccountSnapshot(id) ?: return@withAdminForm call.adminNotFound(user, "Account")
+                    val account = database.accountSnapshot(id) ?: return@withAdminForm call.adminNotFound(user, "Account")
                     call.confirmDeletion(user, account = account, problem = problem)
                 }
             }
@@ -129,7 +131,9 @@ private fun Route.adminClubRoutes(database: ClubDatabase) {
         post("/{id}/delete") {
             call.withAdminForm(database) { user, _ ->
                 val id = call.parameters["id"]?.toIntOrNull()
-                if (id == null || !database.deleteClub(id)) return@withAdminForm call.adminNotFound(user, "Club")
+                if (id == null || !call.writeAs(database, user.role) { database.deleteClub(id) }) {
+                    return@withAdminForm call.adminNotFound(user, "Club")
+                }
                 call.respondRedirect("/admin/clubs?notice=deleted")
             }
         }
@@ -149,8 +153,7 @@ private suspend fun RoutingCall.withAdminForm(database: ClubDatabase, action: su
     }
 }
 
-private fun RoutingCall.managedAccount(database: ClubDatabase): User? =
-    parameters["accountId"]?.let(database::user)?.takeIf { it.role != Role.ADMINISTRATOR }
+private fun RoutingCall.otherAccountId(user: User): String? = parameters["accountId"]?.takeUnless { it == user.id }
 
 private suspend fun RoutingCall.adminNotFound(user: User, subject: String) = showPage("error", user,
     mapOf("title" to "$subject not found", "error" to "This ${subject.lowercase()} does not exist or is unavailable."),
@@ -168,7 +171,7 @@ private suspend fun RoutingCall.confirmDeletion(
 private suspend fun RoutingCall.saveClub(database: ClubDatabase, user: User, form: Parameters, club: Club? = null) {
     val name = form["name"].orEmpty().trim()
     try {
-        database.saveClub(club?.id, name)
+        writeAs(database, user.role) { database.saveClub(club?.id, name) }
         val notice = if (club == null) "created" else "updated"
         respondRedirect("/admin/clubs?notice=$notice")
     } catch (problem: FormProblem) {
@@ -187,7 +190,7 @@ private suspend fun RoutingCall.accountForm(
     database: ClubDatabase, user: User, fields: AccountFields, account: User? = null, problem: FormProblem? = null
 ) {
     showPage("admin-user-form", user, mapOf(
-        "fields" to fields, "account" to account, "roles" to managedRoles, "clubs" to database.clubs(),
+        "fields" to fields, "account" to account, "roles" to Role.entries, "clubs" to database.clubs(),
         "selectedClub" to fields.club.toIntOrNull(), "csrf" to principal<UserSession>()?.adminFormToken,
         "error" to problem?.message, "invalidField" to problem?.field
     ), if (problem == null) HttpStatusCode.OK else HttpStatusCode.BadRequest)
@@ -195,7 +198,7 @@ private suspend fun RoutingCall.accountForm(
 
 internal data class AccountFields(val id: String = "", val name: String = "", val role: String = "", val club: String = "") {
     fun toUser(): User {
-        val selectedRole = managedRoles.firstOrNull { it.name == role } ?: throw FormProblem("Choose a role from the list.", "role")
+        val selectedRole = Role.entries.firstOrNull { it.name == role } ?: throw FormProblem("Choose a role from the list.", "role")
         return User(id, name, selectedRole, club.toIntOrNull())
     }
 

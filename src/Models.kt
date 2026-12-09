@@ -4,7 +4,7 @@ import java.time.format.DateTimeFormatter
 import java.util.Locale
 
 enum class Role(val label: String) {
-    STUDENT("Student"), ORGANIZER("Organizer"), TEACHER("Teacher"), ADMINISTRATOR("Administrator")
+    STUDENT("Student"), TEACHER("Teacher"), ORGANIZER("Organiser"), ADMINISTRATOR("Administrator")
 }
 
 enum class EventStatus(val label: String) {
@@ -24,9 +24,7 @@ internal class AccountChanged : IllegalStateException()
 
 class InitialAdministrator(val account: String, val password: String)
 
-data class AccountSummary(val user: User, val clubName: String?) {
-    val editable get() = user.role != Role.ADMINISTRATOR
-}
+data class AccountSummary(val user: User, val clubName: String?)
 
 data class EventDetails(
     val title: String,
